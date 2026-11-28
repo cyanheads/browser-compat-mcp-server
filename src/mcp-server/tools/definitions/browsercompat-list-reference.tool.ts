@@ -123,7 +123,7 @@ export const browsercompatListReference = tool('browsercompat_list_reference', {
         'snapshots',
       ])
       .describe(
-        'Which vocabulary to list: bcd_namespaces for the 12 top-level browser-compat-data namespaces, bcd_browsers for the 17 tracked browsers, browserslist_agents for the 19 browserslist ids mapped to browser-compat-data browsers, baseline_states for the 4 Baseline states, groups for the 105 web-features groups, or snapshots for the 11 ECMAScript snapshots.',
+        'Choose bcd_namespaces for top-level browser-compat-data namespaces, bcd_browsers for tracked browsers and runtimes, browserslist_agents for caniuse browsers and Node.js with their browser-compat-data mappings, baseline_states for Baseline states, groups for web-features groups, or snapshots for ECMAScript snapshots.',
       ),
   }),
 
@@ -189,7 +189,7 @@ export const browsercompatListReference = tool('browsercompat_list_reference', {
         const bcdBrowser = bcdBrowserForAgent(agentId);
         entries.push({
           id: agentId,
-          label: targets.agents[agentId]?.browser ?? agentId,
+          label: targets.agents[agentId]?.browser ?? bcd.browserName(bcdBrowser ?? agentId),
           detail: bcdBrowser
             ? `Maps to browser-compat-data browser ${bcdBrowser}.`
             : 'No browser-compat-data counterpart — always reported in unchecked_targets.',

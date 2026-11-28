@@ -44,21 +44,21 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
     'css.properties.anchor-name',
   ];
 
-  it('maps 31 of 36 defaults tokens, with the 5 unmapped tokens in unchecked_targets', async () => {
+  it('maps 34 of 39 defaults tokens, with the 5 unmapped tokens in unchecked_targets', async () => {
     const pages = await runAllPages(FEATURES, 'defaults');
     expect(pages).toHaveLength(4);
     for (const page of pages) {
       expect(page).toMatchObject({
         query_echo: 'defaults',
         comparable_features: 3,
-        targets_resolved_total: 31,
-        evaluated_targets_total: 31,
+        targets_resolved_total: 34,
+        evaluated_targets_total: 34,
         unchecked_targets_total: 5,
       });
     }
     const mapped = pages.flatMap((page) => page.targets_resolved);
     const unchecked = pages.flatMap((page) => page.unchecked_targets);
-    expect(mapped).toHaveLength(31);
+    expect(mapped).toHaveLength(34);
     expect(mapped.every((t) => t.evaluated)).toBe(true);
     expect(unchecked.map((t) => t.agent).sort()).toEqual(
       ['and_qq', 'and_uc', 'kaios', 'kaios', 'op_mini'].sort(),
@@ -71,7 +71,7 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
 
   it('reports coverage figures matching the real caniuse-derived percentages', async () => {
     const { result } = await run(FEATURES, 'defaults');
-    expect(result.target_coverage_percent).toBeCloseTo(85.0052, 3);
+    expect(result.target_coverage_percent).toBeCloseTo(84.9438, 3);
     expect(result.unchecked_coverage_percent).toBeCloseTo(0.6718, 3);
   });
 
@@ -80,8 +80,8 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
     expect(result.results.map((r) => r.verdict)).toEqual(['inconclusive', 'fails', 'fails']);
     expect(result.results[0]).toMatchObject({
       failing_total: 0,
-      evaluated_total: 31,
-      evaluated_coverage_percent: 85.0052,
+      evaluated_total: 34,
+      evaluated_coverage_percent: 84.9438,
       unchecked_total: 5,
       unchecked_coverage_percent: 0.6718,
     });
@@ -91,7 +91,7 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
   it('Array.fromAsync fails exactly on chrome 109, op_mob 80 (unsupported)', async () => {
     const pages = await runAllPages(FEATURES, 'defaults');
     expect(pages.map((page) => page.results[1]?.failing_total)).toEqual([2, 2, 2, 2]);
-    expect(pages.map((page) => page.results[1]?.failing_targets.length)).toEqual([0, 1, 1, 0]);
+    expect(pages.map((page) => page.results[1]?.failing_targets.length)).toEqual([0, 1, 0, 1]);
     expect(pages.flatMap((page) => page.results[1]?.failing_targets ?? [])).toEqual([
       {
         agent: 'chrome',
@@ -99,6 +99,7 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
         bcd_browser: 'chrome',
         bcd_version: '109',
         verdict: 'unsupported',
+        usage_percent: 0.5603,
       },
       {
         agent: 'op_mob',
@@ -106,6 +107,7 @@ describe('browsercompat_compare_support — worked example: defaults', () => {
         bcd_browser: 'opera_android',
         bcd_version: '80',
         verdict: 'unsupported',
+        usage_percent: 1.1586,
       },
     ]);
   });
@@ -181,7 +183,7 @@ describe('browsercompat_compare_support — a grouped token is judged at every r
     lines.filter((line) => line.startsWith('  - fails on '));
 
   it('ios_saf 15.0-15.1 fails both RTCStats keys BCD records removed in 15.1, at that release', async () => {
-    /** BCD 8.1.8 safari_ios for both keys: version_added 11, version_removed 15.1, version_last 15. */
+    /** BCD safari_ios for both keys: version_added 11, version_removed 15.1, version_last 15. */
     const features = [
       'api.RTCStatsReport.type_inbound-rtp.framesDecoded',
       'api.RTCStatsReport.type_outbound-rtp.framesEncoded',
@@ -198,6 +200,7 @@ describe('browsercompat_compare_support — a grouped token is judged at every r
       version_added: '11',
       version_removed: '15.1',
       version_last: '15',
+      usage_percent: 0.0094,
     };
     for (const item of output.results) {
       expect(item).toMatchObject({ failing_total: 1, evaluated_total: 1, unchecked_total: 0 });
@@ -209,12 +212,13 @@ describe('browsercompat_compare_support — a grouped token is judged at every r
           oldest: '15.0-15.1',
           count: 1,
           verdict: 'removed',
+          usage_percent: 0.0094,
         },
       ]);
     }
     expect(failingLines(lines)).toEqual(
       Array(2).fill(
-        '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1 · version_last 15',
+        '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1 · version_last 15 · 0.0094% usage',
       ),
     );
     // The mapping row keeps the lower endpoint's release and gains no field.
@@ -240,10 +244,11 @@ describe('browsercompat_compare_support — a grouped token is judged at every r
         bcd_browser: 'safari_ios',
         bcd_version: '18.5',
         verdict: 'unsupported',
+        usage_percent: 1.7355,
       },
     ]);
     expect(failingLines(lines)).toEqual([
-      '  - fails on ios_saf 18.5-18.7 → safari_ios 18.5 (unsupported)',
+      '  - fails on ios_saf 18.5-18.7 → safari_ios 18.5 (unsupported) · 1.7355% usage',
     ]);
     expect(output.targets_resolved).toEqual([
       expect.objectContaining({ version_token: '18.5-18.7', bcd_version: '18.5' }),
@@ -262,8 +267,8 @@ describe('browsercompat_compare_support — a grouped token is judged at every r
       ['safari 15.1', '15.1'],
     ]);
     expect(failingLines(lines)).toEqual([
-      '  - fails on ios_saf 15.2-15.3 → safari_ios 15.2 (removed) · version_added 11 · version_removed 15.1 · version_last 15',
-      '  - fails on safari 15.1 → safari 15.1 (removed) · version_added 11 · version_removed 15.1 · version_last 15',
+      '  - fails on ios_saf 15.2-15.3 → safari_ios 15.2 (removed) · version_added 11 · version_removed 15.1 · version_last 15 · 0.0054% usage',
+      '  - fails on safari 15.1 → safari 15.1 (removed) · version_added 11 · version_removed 15.1 · version_last 15 · 0% usage',
     ]);
   });
 });
@@ -335,7 +340,7 @@ describe('browsercompat_compare_support — resolve: true', () => {
       failing_targets: [],
     });
     expect(result.results[0]?.compat_keys).toHaveLength(10);
-    expect(result.results[0]?.compat_keys_total).toBe(12);
+    expect(result.results[0]?.compat_keys_total).toBe(13);
     expect(result.all_clear).toBe(true);
   });
 
@@ -458,7 +463,7 @@ describe('browsercompat_compare_support — errors', () => {
 describe('browsercompat_compare_support — enrichment', () => {
   it('always echoes data_version, attribution, and the page arithmetic, with totalCount counting query targets', async () => {
     const { ctx } = await run(['has', 'grid', 'nope-xyz'], 'chrome 120, chrome 109');
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.8' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
     expect(getEnrichment(ctx).attribution).toMatch(/caniuse\.com/);
     expect(getEnrichment(ctx)).toMatchObject({
       totalCount: 2,
@@ -476,32 +481,32 @@ describe('browsercompat_compare_support — enrichment', () => {
       target_limit: 3,
     });
     expect(getEnrichment(ctx)).toMatchObject({
-      totalCount: 36,
+      totalCount: 39,
       shown: 3,
       cap: 3,
       truncated: true,
       nextOffset: 33,
     });
     expect(result.targets_resolved.map((t) => `${t.agent} ${t.version_token}`)).toEqual([
-      'opera 138',
-      'safari 27.2',
-      'safari 27.1',
+      'op_mob 80',
+      'opera 140',
     ]);
+    expect(result.unchecked_targets.map(tokenOf)).toEqual(['op_mini all']);
   });
 
   it('an offset past the end sets offsetNotice and no continuation', async () => {
-    const { ctx, result } = await run(['has'], 'defaults', false, { target_offset: 36 });
-    expect(getEnrichment(ctx)).toMatchObject({ totalCount: 36, shown: 0, truncated: false });
+    const { ctx, result } = await run(['has'], 'defaults', false, { target_offset: 40 });
+    expect(getEnrichment(ctx)).toMatchObject({ totalCount: 39, shown: 0, truncated: false });
     expect(getEnrichment(ctx).nextOffset).toBeUndefined();
-    expect(getEnrichment(ctx).offsetNotice).toContain('target_offset below 36');
+    expect(getEnrichment(ctx).offsetNotice).toContain('target_offset below 39');
     expect(result.targets_resolved).toEqual([]);
-    expect(result.results[0]).toMatchObject({ verdict: 'inconclusive', evaluated_total: 31 });
+    expect(result.results[0]).toMatchObject({ verdict: 'inconclusive', evaluated_total: 34 });
   });
 
   it('uncheckedNotice names the agents and combined usage share when targets go unchecked', async () => {
     const { ctx } = await run(['has'], 'defaults');
     const notice = getEnrichment(ctx).uncheckedNotice as string | undefined;
-    expect(notice).toContain('5 of 36 target versions were not evaluated');
+    expect(notice).toContain('5 of 39 target versions were not evaluated');
     expect(notice).toContain('(and_qq, and_uc, kaios, op_mini)');
     expect(notice).toContain('0.6718% of global traffic');
   });
@@ -522,15 +527,15 @@ describe('browsercompat_compare_support — format()', () => {
     const text = (blocks?.[0] as { text: string } | undefined)?.text;
     expect(text).toContain('# 0 of 3 features clears `defaults`');
     expect(text).toContain(
-      'Evaluated for every compared feature: 31 of 36 target versions (85.0052% of global traffic) · not evaluated: 5 (0.6718%)',
+      'Evaluated for every compared feature: 34 of 39 target versions (84.9438% of global traffic) · not evaluated: 5 (0.6718%)',
     );
     expect(text).toContain(
-      'Compared 3 of 3 features · 31 of 36 target versions map to a browser-compat-data release',
+      'Compared 3 of 3 features · 34 of 39 target versions map to a browser-compat-data release',
     );
     expect(text).toContain('**all_clear:** false');
     expect(text).toContain('**inconclusive**');
     expect(text).toContain('**fails**');
-    expect(text).toContain('## Targets mapped to a release — 8 of 31 on this page');
+    expect(text).toContain('## Targets mapped to a release — 8 of 34 on this page');
     expect(text).toContain('## Not evaluated for every compared feature — 2 of 5 on this page');
     expect(text).toContain('no_bcd_browser');
     expect(text).not.toContain('## Targets evaluated');
@@ -542,7 +547,7 @@ describe('browsercompat_compare_support — format()', () => {
     const text = (blocks?.[0] as { text: string } | undefined)?.text;
     expect(text).toContain('# 1 of 1 features clears `chrome 120`');
     expect(text).toContain(
-      '  - evaluated on 1 of 1 target versions (0.2226% of global traffic) · failing 0 · not evaluated 0 (0%)',
+      '  - evaluated on 1 of 1 target versions (0.2226% of global traffic) · failing 0 (0%) · not evaluated 0 (0%)',
     );
     expect(text).toContain('Every target version was evaluated for every compared feature.');
   });
@@ -568,7 +573,7 @@ describe('browsercompat_compare_support — format()', () => {
       '  - support_source: bcd_key',
     ]);
     expect(lines.filter((line) => line.startsWith('  - compat_keys: '))).toEqual([
-      `  - compat_keys: 10 of 69: ${result.results[0]?.compat_keys?.join(', ')} — call browsercompat_get_feature with grid for all 69`,
+      `  - compat_keys: 10 of 83: ${result.results[0]?.compat_keys?.join(', ')} — call browsercompat_get_feature with grid for all 83`,
     ]);
     expect(lines).toContain(
       '  - not evaluated on android 157 (no_feature_level_data, 0.0246% usage)',

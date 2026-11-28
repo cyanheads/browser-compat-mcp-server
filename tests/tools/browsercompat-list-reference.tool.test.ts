@@ -17,7 +17,7 @@ describe('browsercompat_list_reference — bcd_namespaces', () => {
     expect(result.topic).toBe('bcd_namespaces');
     expect(result.entries).toHaveLength(12);
     const api = result.entries.find((e) => e.id === 'api');
-    expect(api).toMatchObject({ label: 'Web APIs', count: 10_319 });
+    expect(api).toMatchObject({ label: 'Web APIs', count: 10_421 });
     expect(api?.detail).toContain('api.');
   });
 
@@ -30,7 +30,7 @@ describe('browsercompat_list_reference — bcd_namespaces', () => {
     const blocks = browsercompatListReference.format?.(result);
     const text = (blocks?.[0] as { text: string } | undefined)?.text;
     expect(text).toContain('## api — Web APIs');
-    expect(text).toContain('- count: 10319');
+    expect(text).toContain('- count: 10421');
   });
 });
 
@@ -70,18 +70,36 @@ describe('browsercompat_list_reference — bcd_browsers', () => {
 });
 
 describe('browsercompat_list_reference — browserslist_agents', () => {
-  it('reports 19 agents with bcd_browser mapping and usage_percent, and enriches attribution', async () => {
+  it('reports caniuse agents and Node.js with bcd_browser, usage_percent, and attribution', async () => {
     const ctx = createMockContext();
     const result = await browsercompatListReference.handler(
       browsercompatListReference.input.parse({ topic: 'browserslist_agents' }),
       ctx,
     );
-    expect(result.entries).toHaveLength(19);
+    expect(result.entries).toHaveLength(20);
     const opMini = result.entries.find((e) => e.id === 'op_mini');
     expect(opMini).toMatchObject({ bcd_browser: null, usage_percent: 0 });
     const chrome = result.entries.find((e) => e.id === 'chrome');
     expect(chrome?.bcd_browser).toBe('chrome');
     expect(getEnrichment(ctx).attribution).toMatch(/caniuse\.com/);
+  });
+
+  it('discovers Node.js as a zero-usage target on both surfaces', async () => {
+    const response = await runToolContract(browsercompatListReference, {
+      topic: 'browserslist_agents',
+    });
+    const result = browsercompatListReference.output.parse(response.structuredContent);
+    expect(result.entries.find(({ id }) => id === 'node')).toMatchObject({
+      label: 'Node.js',
+      bcd_browser: 'nodejs',
+      usage_percent: 0,
+    });
+    expect(response.content[0]).toMatchObject({
+      type: 'text',
+      text: expect.stringContaining(
+        '## node — Node.js\nMaps to browser-compat-data browser nodejs.\n- bcd_browser: nodejs\n- usage_percent: 0% of global traffic',
+      ),
+    });
   });
 
   it('does not populate attribution for a topic without usage figures', async () => {
@@ -95,7 +113,7 @@ describe('browsercompat_list_reference — browserslist_agents', () => {
 });
 
 describe('browsercompat_list_reference — baseline_states (D28)', () => {
-  it('reports the per-BCD-key split (not the per-feature split), summing to all 20,933 leaves', async () => {
+  it('reports the per-BCD-key split, summing to all 21,223 leaves', async () => {
     const ctx = createMockContext();
     const result = await browsercompatListReference.handler(
       browsercompatListReference.input.parse({ topic: 'baseline_states' }),
@@ -103,9 +121,9 @@ describe('browsercompat_list_reference — baseline_states (D28)', () => {
     );
     expect(result.entries).toHaveLength(4);
     const counts = Object.fromEntries(result.entries.map((e) => [e.id, e.count]));
-    expect(counts).toEqual({ widely: 9_033, newly: 1_276, limited: 5_638, not_mapped: 4_986 });
+    expect(counts).toEqual({ widely: 9_116, newly: 1_451, limited: 5_584, not_mapped: 5_072 });
     const total = Object.values(counts).reduce((a, b) => (a ?? 0) + (b ?? 0), 0);
-    expect(total).toBe(20_933);
+    expect(total).toBe(21_223);
   });
 
   it('maps_from carries the raw web-features value, null only for not_mapped', async () => {
@@ -120,13 +138,13 @@ describe('browsercompat_list_reference — baseline_states (D28)', () => {
 });
 
 describe('browsercompat_list_reference — groups and snapshots', () => {
-  it('lists 105 groups, sorted by id', async () => {
+  it('lists 106 groups, sorted by id', async () => {
     const ctx = createMockContext();
     const result = await browsercompatListReference.handler(
       browsercompatListReference.input.parse({ topic: 'groups' }),
       ctx,
     );
-    expect(result.entries).toHaveLength(105);
+    expect(result.entries).toHaveLength(106);
     const ids = result.entries.map((e) => e.id);
     expect(ids).toEqual([...ids].sort());
   });
@@ -179,6 +197,6 @@ describe('browsercompat_list_reference — enrichment', () => {
       browsercompatListReference.input.parse({ topic: 'groups' }),
       ctx,
     );
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.8' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
   });
 });

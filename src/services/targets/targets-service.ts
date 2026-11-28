@@ -27,11 +27,19 @@ export const CANIUSE_TRACKED_PERCENT = Number(
     .toFixed(1),
 );
 
-/**
- * CC BY 4.0 attribution carried on every response that quotes a usage figure,
- * used verbatim. Raw usage_global values are percentage points of global traffic.
- */
-export const CANIUSE_ATTRIBUTION = `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~${CANIUSE_TRACKED_PERCENT}% of global traffic; the remainder is untracked and unknown.`;
+/** Audience named alongside a usage figure. */
+export function usageAudience(region?: string): string {
+  return region === undefined ? 'global traffic' : `traffic in ${region}`;
+}
+
+/** Credit caniuse and describe the denominator, including the untracked share. */
+function usageAttribution(trackedPercent: number, region?: string): string {
+  const audience = usageAudience(region);
+  return `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of ${audience}. The bundled data tracks ~${trackedPercent}% of ${audience}; the remainder is untracked and unknown.`;
+}
+
+/** CC BY 4.0 attribution for global usage figures, used verbatim. */
+export const CANIUSE_ATTRIBUTION = usageAttribution(CANIUSE_TRACKED_PERCENT);
 
 /** Round a percentage to a stable precision so repeated calls agree byte for byte. */
 function percent(value: number): number {
@@ -92,9 +100,9 @@ export class TargetsService {
     this.unpack = unpack;
   }
 
-  /** Every caniuse agent id the installed data declares. */
+  /** Every bundled caniuse agent id, plus the Node.js target supported by browserslist. */
   agentIds(): string[] {
-    return Object.keys(this.agents);
+    return [...Object.keys(this.agents), 'node'];
   }
 
   /** Percentage points of global traffic attributed to one agent across all its versions. */
@@ -150,10 +158,30 @@ export class TargetsService {
     }
   }
 
-  /** Real caniuse-derived market coverage of a token list. */
-  coverage(tokens: string[]): number {
+  /** Validate a bundled region and derive attribution from its complete usage table. */
+  regionalUsage(input: string): { region: string; attribution: string } {
+    const code = input.trim();
+    if (!/^(?:[a-z]{2}|alt-[a-z]{2})$/i.test(code)) {
+      throw validationError('Invalid usage region code.', { reason: 'unknown_region' });
+    }
+    const region = code.length === 2 ? code.toUpperCase() : code.toLowerCase();
+    try {
+      // Browserslist loads the bundled region even for an empty token list.
+      this.browserslist.coverage([], region);
+    } catch (error) {
+      if (!isBrowserslistError(error)) throw error;
+      throw validationError(error.message, { reason: 'unknown_region' }, { cause: error });
+    }
+    const usage = this.browserslist.usage[region];
+    if (usage == null) throw new Error(`Browserslist did not load usage for ${region}`);
+    const tracked = Object.values(usage).reduce((total, value) => total + value, 0);
+    return { region, attribution: usageAttribution(Number(tracked.toFixed(1)), region) };
+  }
+
+  /** Real caniuse-derived market coverage of a token list, global or for a validated region. */
+  coverage(tokens: string[], usageRegion?: string): number {
     if (tokens.length === 0) return 0;
-    return percent(this.browserslist.coverage(tokens));
+    return percent(this.browserslist.coverage(tokens, usageRegion));
   }
 
   /**
@@ -163,7 +191,7 @@ export class TargetsService {
    * token would, and spans every BCD release from the lower one's through the
    * upper one's.
    */
-  async resolveTargets(tokens: string[]): Promise<TargetResolution> {
+  async resolveTargets(tokens: string[], usageRegion?: string): Promise<TargetResolution> {
     const bcd = await getBcdService();
     const resolved: ResolvedTarget[] = [];
     const unchecked: UncheckedTarget[] = [];
@@ -178,20 +206,22 @@ export class TargetsService {
           agent,
           version_token: versionToken,
           reason: 'no_bcd_browser',
-          usage_percent: this.coverage([token]),
+          usage_percent: this.coverage([token], usageRegion),
         });
         continue;
       }
-      const version = bcd.resolveTargetVersion(bcdBrowser, versionToken);
+      const version = bcd.resolveQueryTargetVersion(bcdBrowser, versionToken);
       const dash = versionToken.indexOf('-');
       const upper =
-        dash > 0 ? bcd.resolveTargetVersion(bcdBrowser, versionToken.slice(dash + 1)) : version;
+        dash > 0
+          ? bcd.resolveQueryTargetVersion(bcdBrowser, versionToken.slice(dash + 1))
+          : version;
       if (!version.resolved || !upper.resolved) {
         unchecked.push({
           agent,
           version_token: versionToken,
           reason: 'unknown_version',
-          usage_percent: this.coverage([token]),
+          usage_percent: this.coverage([token], usageRegion),
         });
         continue;
       }

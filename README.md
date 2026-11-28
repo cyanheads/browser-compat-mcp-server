@@ -49,7 +49,7 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 
 ### `browsercompat_list_reference` <sub>tool</sub>
 
-- Required `topic`: `bcd_namespaces` (12), `bcd_browsers` (17), `browserslist_agents` (19), `baseline_states` (4), `groups` (105), or `snapshots` (11). Group and snapshot ids feed the search filters.
+- Required `topic`: `bcd_namespaces` (12), `bcd_browsers` (17), `browserslist_agents` (19 browser agents plus Node.js), `baseline_states` (4), `groups` (106), or `snapshots` (11). Group and snapshot ids feed the search filters.
 - Entries carry `id`, `label`, and `detail`, plus `count`, `reported`, `bcd_browser`, `usage_percent`, `maps_from`, or `spec_url` where applicable. An agent's `bcd_browser: null` means support comparisons cannot evaluate it and report it in `unchecked_targets`.
 
 ---
@@ -74,15 +74,15 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 
 - `query`, 1–100 characters, accepts names, keywords, or notation such as `Array.prototype.at`, `display: grid`, or `<dialog>`. Combine `namespace` (12 BCD namespaces), `baseline` (`widely`, `newly`, `limited`, `not_mapped`), `group` (including nested groups), and `snapshot` (such as `ecmascript-2023`).
 - `matched_on` says why a result ranked where it did, and `support_summary` covers the seven Baseline core browsers: `Firefox 33 (flagged)`, `Safari 3 (prefixed)`, `Chrome 94 (partial)`, and `Edge ≤18` preserve the selected verdict and addition bound; `—` means unsupported, removed, or preview-only, and `?` means unknown. Typed failures: `invalid_query` (zero searchable tokens), `unknown_group`, `unknown_snapshot`.
-- Page with `limit` (default 10, 1–1000; `cap` reports the requested size) and `offset` (default 0); `totalCount` and `nextOffset` drive paging. Zero hits succeed with a notice naming a filter to drop.
+- Page with `limit` (default 10, 1–1000; `cap` reports the requested size) and `offset` (default 0); `totalCount` and `nextOffset` drive paging. When filters exclude every match, the notice gives the count available without them. A query with no matches anywhere gets spelling and discovery guidance.
 
 ---
 
 ### `browsercompat_compare_support` <sub>tool</sub>
 
-- Up to 20 features per call against a required self-contained `targets` browserslist query, such as `defaults` or `> 0.5%, last 2 versions`; config packages and custom configuration are rejected, and local config discovery is disabled. Up to 100 features are accepted and the rest come back in `omitted_features`, which makes `all_clear` false. Typed failures: `invalid_target_query`, `no_targets_resolved`, `invalid_feature_input`.
+- Up to 20 features per call against a required self-contained `targets` browserslist query, such as `defaults` or `> 0.5%, last 2 versions`; config packages and custom configuration are rejected, and local config discovery is disabled. Up to 100 features are accepted and the rest come back in `omitted_features`, which makes `all_clear` false. Node queries such as `maintained node versions` use BCD’s `nodejs` records. A target beyond the newest recorded release is unchecked. Typed failures include `invalid_target_query`, `unknown_region`, `no_targets_resolved`, and `invalid_feature_input`.
 - Each `verdict` is `clears`, `fails`, `inconclusive`, `miss`, or `ambiguous`. A feature clears only when every target in the query was evaluated and supports it, so a query that includes a browser with no compatibility data, as `defaults` does, never clears. `all_clear` is true only when every feature clears.
-- Results report `support_source`, `failing_ranges`, `failing_total`, and evaluated and unchecked totals with coverage percentages. Target rows page with `target_offset` (default 0) and `target_limit` (default 10, 1–1000; `cap` reports the requested size); verdicts and totals are the same on every page, and `totalCount` and `nextOffset` drive paging.
+- Pass `usage_region` to weight traffic by a country or region, such as `CN` or `alt-as`. The default is global. `failing_coverage_percent` gives each compared feature’s failing traffic across the whole query. Every failing run and paged failing target carries `usage_percent`. Node targets carry zero traffic weight. Target rows page with `target_offset` (default 0) and `target_limit` (default 10, 1–1000; `cap` reports the requested size); verdicts and totals are the same on every page, and `totalCount` and `nextOffset` drive paging.
 
 ---
 
@@ -90,12 +90,12 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 
 | Package | Version | License | Supplies |
 |:---|:---|:---|:---|
-| [`@mdn/browser-compat-data`](https://github.com/mdn/browser-compat-data) | `^8.1.8` | CC0-1.0 | Per-browser support, standards status, MDN and specification links |
-| [`web-features`](https://github.com/web-platform-dx/web-features) | `^3.45.0` | Apache-2.0 | Baseline state and dates, feature-level core-browser support, discouraged flags, groups, ECMAScript snapshots |
-| [`caniuse-lite`](https://github.com/browserslist/caniuse-lite) | `^1.0.30001823` | CC-BY-4.0 | Usage weighting, plus feature titles for the search index |
-| [`browserslist`](https://github.com/browserslist/browserslist) | `^4.29.5` | MIT | Target query resolution and coverage figures |
+| [`@mdn/browser-compat-data`](https://github.com/mdn/browser-compat-data) | `^8.1.11` | CC0-1.0 | Per-browser support, standards status, MDN and specification links |
+| [`web-features`](https://github.com/web-platform-dx/web-features) | `^3.48.0` | Apache-2.0 | Baseline state and dates, feature-level core-browser support, discouraged flags, groups, ECMAScript snapshots |
+| [`caniuse-lite`](https://github.com/browserslist/caniuse-lite) | `^1.0.30001828` | CC-BY-4.0 | Usage weighting, plus feature titles for the search index |
+| [`browserslist`](https://github.com/browserslist/browserslist) | `^4.29.6` | MIT | Target query resolution and coverage figures |
 
-CC BY 4.0 requires attribution wherever the caniuse data travels, so every response carrying a usage figure carries this string: `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.6% of global traffic; the remainder is untracked and unknown.` Values are raw global percentages, without normalization to tracked traffic. Full license texts and notices are in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
+CC BY 4.0 requires attribution wherever the caniuse data travels, so responses carrying global usage figures carry this attribution: `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.6% of global traffic; the remainder is untracked and unknown.` Regional comparisons name the selected audience. All values are raw percentage points of that audience’s traffic. Full license texts and notices are in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -113,7 +113,7 @@ Browser-compat-specific:
 Agent-friendly output:
 
 - Every response echoes `data_version`, the version of each bundled dataset behind the answer
-- A pass is never claimed for a browser that was not evaluated; targets without data land in `unchecked_targets` and make the verdict `inconclusive`
+- Targets without data appear in `unchecked_targets`. A known failure still yields `fails`. With unchecked targets and no known failure, a compared feature is `inconclusive`.
 - Misses are results, not failures: `found: false` with `guidance` naming the next call, and typed errors with recovery hints
 - Usage figures state the population they are a share of and carry the caniuse attribution
 

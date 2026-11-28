@@ -1,6 +1,6 @@
 # browser-compat-mcp-server - Directory Structure
 
-Generated on: 2026-11-11 10:22:44
+Generated on: 2026-11-28 00:43:36
 
 ```text
 browser-compat-mcp-server/
@@ -214,6 +214,7 @@ browser-compat-mcp-server/
 │   │   ├── browsercompat-get-feature.tool.test.ts
 │   │   ├── browsercompat-list-reference.tool.test.ts
 │   │   ├── browsercompat-search-features.tool.test.ts
+│   │   ├── browsercompat-target-versions.contract.test.ts
 │   │   ├── compat-shapes.test.ts
 │   │   ├── literal-rendering.test.ts
 │   │   ├── support-boundaries.test.ts

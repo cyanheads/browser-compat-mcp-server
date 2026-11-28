@@ -493,9 +493,9 @@ describe('SearchService#rank — group and snapshot filters (synthetic index)', 
 });
 
 describe('SearchService — real bundled index', () => {
-  it('has 20,953 rows: every BCD leaf plus the 20 compat_features-less features', async () => {
+  it('has 21,241 rows, covering every BCD leaf and the 18 features without compat_features', async () => {
     const search = await getSearchService();
-    expect(search.size).toBe(20_953);
+    expect(search.size).toBe(21_241);
   });
 
   it('"container query" surfaces the container-queries feature on its name at tier 3', async () => {
@@ -594,7 +594,7 @@ describe('SearchService — ranking pins for queries the path_suffix tier and ta
       'webassembly.jspi|5|description',
     ]);
     const grid = search.rank('grid', {});
-    expect(grid).toHaveLength(264);
+    expect(grid).toHaveLength(282);
     expect(pin(grid, 2)).toEqual([
       'css.properties.gap|1|baseline_id',
       'css.properties.grid|1|baseline_id',
@@ -603,7 +603,7 @@ describe('SearchService — ranking pins for queries the path_suffix tier and ta
     expect(display).toHaveLength(358);
     expect(pin(display, 1)).toEqual(['css.properties.display|1|baseline_id']);
     const has = search.rank('has', { baseline: 'widely' });
-    expect(has).toHaveLength(255);
+    expect(has).toHaveLength(256);
     expect(pin(has, 2)).toEqual(['css.selectors.has|1|baseline_id', 'api.HashChangeEvent|3|name']);
   });
 });
@@ -651,16 +651,16 @@ describe('SearchService — singular and plural forms on the real bundled index'
    * or a reading that equals no whole token.
    */
   it.each([
-    ['has', 445, '379ee24c8dc846a7'],
-    ['this', 448, 'd11b0e29997823e1'],
-    ['ems', 144, 'ed78affde4b1dcd6'],
-    ['ms', 1238, '0091f72b4ec95b20'],
-    ['axis', 29, '7a8f590573ed4f78'],
-    ['axes', 5, '8f97cba17b25d6c6'],
+    ['has', 445, 'a0964421a3da0438'],
+    ['this', 452, '11a6f07f3c1ad374'],
+    ['ems', 156, '00cc154add8d0cc0'],
+    ['ms', 1253, '77fb59ccec79bf42'],
+    ['axis', 47, '39fcc9d46269ce7b'],
+    ['axes', 8, '753866fc660af7f4'],
     ['status', 361, '8dbe582210ae2a26'],
-    ['class', 370, 'a2725ca91ea22c04'],
-    ['canvas', 909, '65d604567c5b3d6a'],
-    ['alias', 59, '1655cd20692d2e5c'],
+    ['class', 372, '92d78cb8de8aa99f'],
+    ['canvas', 910, '5239a76eccf375a9'],
+    ['alias', 62, 'bdf4db4ca95088ee'],
     ['series', 42, 'de72f4d5e1e0979f'],
   ])(
     '"%s" returns exactly the %i rows in the bundled snapshot',
@@ -692,13 +692,13 @@ describe('SearchService — path_suffix on the real bundled index', () => {
     expect(hits[0]).toMatchObject({ tier: 2, matched_on: 'path_suffix', row: { bcd_key: key } });
   });
 
-  it('a suffix shared by 13 keys lists all 13 at tier 2', async () => {
+  it('a suffix shared by 16 keys lists all 16 at tier 2', async () => {
     const hits = (await getSearchService()).rank('referrerpolicy.unsafe-url', {});
     const suffixHits = hits.filter((hit) => hit.matched_on === 'path_suffix');
-    expect(suffixHits).toHaveLength(13);
+    expect(suffixHits).toHaveLength(16);
     expect(suffixHits.every((hit) => hit.tier === 2)).toBe(true);
     expect(new Set(suffixHits.map((hit) => hit.row.baseline_id))).toEqual(
-      new Set(['referrer-policy', 'svg']),
+      new Set(['referrer-policy', 'svg', undefined]),
     );
   });
 

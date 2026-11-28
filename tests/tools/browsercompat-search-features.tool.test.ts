@@ -93,20 +93,33 @@ describe('browsercompat_search_features — filters', () => {
 });
 
 describe('browsercompat_search_features — zero-hit notices (per filter combo)', () => {
-  it('namespace-filtered zero hits names the namespace and points at list_reference', async () => {
-    const { ctx, result } = await run({ query: 'zzzznomatch12345', namespace: 'mathml' });
-    expect(result.results).toEqual([]);
-    const notice = getEnrichment(ctx).noMatchNotice as string | undefined;
-    expect(notice).toContain('mathml namespace');
-    expect(notice).toContain('browsercompat_list_reference');
+  it('counts unfiltered results across every page', async () => {
+    const response = await runToolContract(browsercompatSearchFeatures, {
+      query: 'fromAsync',
+      limit: 1,
+    });
+    expect(response.structuredContent).toMatchObject({ totalCount: 8, nextOffset: 1 });
+    expect(contentText(response)).toContain('**8 total**');
   });
 
-  it('baseline-filtered zero hits names the not_mapped share', async () => {
-    const { ctx, result } = await run({ query: 'zzzznomatch12345', baseline: 'not_mapped' });
-    expect(result.results).toEqual([]);
-    const notice = getEnrichment(ctx).noMatchNotice as string | undefined;
-    expect(notice).toMatch(/\d+\.\d% of/);
-    expect(notice).toContain('not_mapped');
+  it.each([
+    { namespace: 'mathml' },
+    { baseline: 'not_mapped' },
+    { group: 'selectors' },
+    { snapshot: 'ecmascript-2023' },
+  ] as const)('gives query guidance for a global miss under %o', async (filters) => {
+    const response = await runToolContract(browsercompatSearchFeatures, {
+      query: 'zzzqqqxx',
+      ...filters,
+    });
+    expect(response.structuredContent).toMatchObject({
+      results: [],
+      totalCount: 0,
+      appliedFilters: filters,
+      noMatchNotice: expect.stringContaining('No feature matched "zzzqqqxx"'),
+    });
+    expect(contentText(response)).toContain('No feature matched "zzzqqqxx"');
+    expect(contentText(response)).not.toContain('Re-run without');
   });
 
   it('unfiltered zero hits echoes the query and points at list_reference', async () => {
@@ -159,7 +172,7 @@ describe('browsercompat_search_features — enrichment', () => {
 
   it('always echoes data_version and totalCount (matches across every page)', async () => {
     const { ctx } = await run({ query: 'has', limit: 1 });
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.8' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
     expect(typeof getEnrichment(ctx).totalCount).toBe('number');
   });
 });
@@ -201,8 +214,8 @@ describe('browsercompat_search_features — errors (invalid_query)', () => {
 describe('browsercompat_search_features — limit is the page size, up to 1000 (#40)', () => {
   /**
    * One assembled page, with the ranked keys it should hold read from the search
-   * index itself. Match counts are for BCD 8.1.8, web-features 3.45.0, and
-   * caniuse-lite 1.0.30001823: "has" 445, "a" 20,768.
+   * index itself. Match counts are for BCD 8.1.11, web-features 3.48.0, and
+   * caniuse-lite 1.0.30001828: "has" 445, "a" 20,990.
    */
   async function page(query: string, paging: { limit?: number; offset?: number }) {
     const response = await runToolContract(browsercompatSearchFeatures, { query, ...paging });
@@ -255,11 +268,11 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
 
   it('limit 1000 on "a" returns 1000 rows with nextOffset 1000, on both surfaces', async () => {
     const result = await page('a', { limit: 1000 });
-    expect(result.total).toBe(20_768);
+    expect(result.total).toBe(20_990);
     expect(result.keys).toHaveLength(1000);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).toMatchObject({
-      totalCount: 20_768,
+      totalCount: 20_990,
       truncated: true,
       shown: 1000,
       cap: 1000,
@@ -504,37 +517,25 @@ describe('browsercompat_search_features — group and snapshot filters', () => {
     expect(contentText(response)).toContain('topic snapshots');
   });
 
-  it('a zero-hit group search names the group filter to drop', async () => {
-    const { ctx, result } = await run({ query: 'zzzznomatch12345', group: 'selectors' });
-    expect(result.results).toEqual([]);
-    const notice = getEnrichment(ctx).noMatchNotice as string;
-    expect(notice).toContain('selectors group');
-    expect(notice).toContain('Re-run without group');
-    expect(notice).toContain('topic groups');
-  });
-
-  it('with several filters set, the zero-hit notice names only the first of snapshot, group, namespace', async () => {
-    const all = await run({
-      query: 'zzzznomatch12345',
+  it('reports the full count outside combined filters on both surfaces', async () => {
+    const response = await runToolContract(browsercompatSearchFeatures, {
+      query: 'fromAsync',
       namespace: 'css',
       group: 'selectors',
       snapshot: 'ecmascript-2023',
+      baseline: 'limited',
+      offset: 50,
+      limit: 1,
     });
-    expect(getEnrichment(all.ctx).noMatchNotice).toContain('Re-run without snapshot');
-    const noSnapshot = await run({
-      query: 'zzzznomatch12345',
-      namespace: 'css',
-      group: 'selectors',
+    const message =
+      '8 matches outside namespace css, baseline limited, group selectors, snapshot ecmascript-2023.';
+    expect(response.structuredContent).toMatchObject({
+      results: [],
+      totalCount: 0,
+      noMatchNotice: expect.stringContaining(message),
     });
-    expect(getEnrichment(noSnapshot.ctx).noMatchNotice).toContain('Re-run without group');
-  });
-
-  it('a zero-hit snapshot search names the snapshot filter to drop', async () => {
-    const { ctx } = await run({ query: 'zzzznomatch12345', snapshot: 'ecmascript-2023' });
-    const notice = getEnrichment(ctx).noMatchNotice as string;
-    expect(notice).toContain('ecmascript-2023 snapshot');
-    expect(notice).toContain('Re-run without snapshot');
-    expect(notice).toContain('topic snapshots');
+    expect(response.structuredContent).not.toHaveProperty('offsetNotice');
+    expect(contentText(response)).toContain(message);
   });
 });
 

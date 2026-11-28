@@ -220,6 +220,7 @@ describe('#9 literal rendering', () => {
                     bcd_browser: literal,
                     bcd_version: literal,
                     verdict: 'prefixed' as const,
+                    usage_percent: 0.123,
                     version_added: literal,
                     prefix: literal,
                     alternative_name: literal,
@@ -227,6 +228,7 @@ describe('#9 literal rendering', () => {
                   },
                 ],
                 failing_total: 1,
+                failing_coverage_percent: 0.123,
                 failing_ranges: [
                   {
                     agent: literal,
@@ -234,6 +236,7 @@ describe('#9 literal rendering', () => {
                     oldest: `${literal} old`,
                     count: 1,
                     verdict: 'prefixed' as const,
+                    usage_percent: 0.123,
                   },
                 ],
                 evaluated_total: 1,
@@ -263,10 +266,10 @@ describe('#9 literal rendering', () => {
     const full = markdownText(literal);
     const lines = texts[0]?.split('\n') ?? [];
     expect(lines).toContain(
-      `  - fails on ${full} ${full} → ${full} ${full} (prefixed) · version_added ${full} · prefix ${full} · alternative_name ${full} · flags preference ${full} value_to_set ${full}`,
+      `  - fails on ${full} ${full} → ${full} ${full} (prefixed) · version_added ${full} · prefix ${full} · alternative_name ${full} · flags preference ${full} value_to_set ${full} · 0.123% usage`,
     );
     expect(lines).toContain(
-      `  - failing_ranges (whole query): ${full} ${full} to ${markdownText(`${literal} old`)}: 1 prefixed`,
+      `  - failing_ranges (whole query): ${full} ${full} to ${markdownText(`${literal} old`)}: 1 prefixed (0.123% usage)`,
     );
     expect(texts[0]?.split('<dialog>')).toHaveLength(1);
   });

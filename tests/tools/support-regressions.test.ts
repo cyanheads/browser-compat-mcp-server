@@ -202,14 +202,16 @@ describe('#35 self-contained target queries', () => {
       expect(text(response)).toContain('self-contained');
     },
   );
-  it('preserves current node as no_targets_resolved rather than invalid_target_query', async () => {
+  it('accepts current node even if the running version exceeds the recorded releases', async () => {
     const response = await runToolContract(browsercompatCompareSupport, {
-      features: ['has'],
+      features: ['popover'],
       targets: 'current node',
     });
+    expect(response.isError).not.toBe(true);
     expect(response.structuredContent).toMatchObject({
-      error: { data: { reason: 'no_targets_resolved' } },
+      query_echo: 'current node',
+      results: [{ verdict: 'inconclusive', support_source: 'web_features_feature' }],
     });
-    expect(text(response)).toContain('no_targets_resolved');
+    expect(text(response)).toContain('**inconclusive**');
   });
 });

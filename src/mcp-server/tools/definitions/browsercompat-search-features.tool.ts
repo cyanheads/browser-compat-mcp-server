@@ -235,7 +235,8 @@ export const browsercompatSearchFeatures = tool('browsercompat_search_features',
       ...(input.group === undefined ? {} : { group: input.group }),
       ...(input.snapshot === undefined ? {} : { snapshot: input.snapshot }),
     };
-    if (Object.keys(filters).length > 0) ctx.enrich({ appliedFilters: filters });
+    const hasFilters = Object.keys(filters).length > 0;
+    if (hasFilters) ctx.enrich({ appliedFilters: filters });
 
     const hits = search.rank(query, filters);
     ctx.enrich.total(hits.length);
@@ -264,8 +265,17 @@ export const browsercompatSearchFeatures = tool('browsercompat_search_features',
       ctx.enrich({ nextOffset });
     }
 
-    if (hits.length === 0) ctx.enrich({ noMatchNotice: await zeroHitNotice(input, query) });
-    else if (results.length === 0) {
+    if (hits.length === 0) {
+      const outside = hasFilters ? search.rank(query, {}).length : 0;
+      const active = Object.entries(filters)
+        .map(([name, value]) => `${name} ${value}`)
+        .join(', ');
+      const noMatchNotice =
+        outside > 0
+          ? `${outside} ${outside === 1 ? 'match' : 'matches'} outside ${active}. Re-run without the listed filters to see the results.`
+          : `No feature matched "${query}". Try the CSS property, JS method, or HTML element name on its own, or call browsercompat_list_reference with topic bcd_namespaces to browse by area.`;
+      ctx.enrich({ noMatchNotice });
+    } else if (results.length === 0) {
       ctx.enrich({
         offsetNotice: `offset ${input.offset} is at or past totalCount ${hits.length}. Re-run with an offset below ${hits.length}, or omit offset for the first page.`,
       });
@@ -300,37 +310,3 @@ export const browsercompatSearchFeatures = tool('browsercompat_search_features',
     return [{ type: 'text', text: lines.join('\n') }];
   },
 });
-
-/**
- * Build the zero-hit guidance for whichever filters were in play. Only the first
- * set filter is named, in the order snapshot, group, namespace, baseline.
- */
-async function zeroHitNotice(
-  input: {
-    namespace?: string | undefined;
-    baseline?: string | undefined;
-    group?: string | undefined;
-    snapshot?: string | undefined;
-  },
-  query: string,
-): Promise<string> {
-  if (input.snapshot !== undefined) {
-    return `No match in the ${input.snapshot} snapshot. Re-run without snapshot, or call browsercompat_list_reference with topic snapshots to pick a different edition.`;
-  }
-  if (input.group !== undefined) {
-    return `No match in the ${input.group} group or the groups nested under it. Re-run without group, or call browsercompat_list_reference with topic groups to pick a different group.`;
-  }
-  if (input.namespace !== undefined) {
-    return `No match in the ${input.namespace} namespace. Re-run without namespace, or call browsercompat_list_reference with topic bcd_namespaces to pick a different area.`;
-  }
-  if (input.baseline !== undefined) {
-    const [bcd, baseline] = await Promise.all([getBcdService(), getBaselineService()]);
-    let notMapped = 0;
-    for (const [key] of bcd.entries()) {
-      if (baseline.baselineForKey(key).state === 'not_mapped') notMapped += 1;
-    }
-    const share = ((notMapped / bcd.leafCount) * 100).toFixed(1);
-    return `No match at Baseline ${input.baseline}. Re-run without the baseline filter — ${share}% of BCD keys are not_mapped and are excluded by any other baseline value.`;
-  }
-  return `No feature matched "${query}". Try the CSS property, JS method, or HTML element name on its own, or call browsercompat_list_reference with topic bcd_namespaces to browse by area.`;
-}

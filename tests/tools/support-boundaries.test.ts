@@ -385,7 +385,11 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
     vi.spyOn(baselineModule, 'getBaselineService').mockResolvedValue(rangeBaseline);
   });
 
-  const SPANS_15 = { agent: 'ios_saf', version_token: '15.0-15.1', bcd_browser: 'safari_ios' };
+  const SPANS_15 = {
+    agent: 'ios_saf',
+    version_token: '15.0-15.1',
+    bcd_browser: 'safari_ios',
+  };
   it.each([
     {
       label: 'an exact removal inside the range fails as removed at the removal',
@@ -395,13 +399,14 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       failing: [
         {
           ...SPANS_15,
+          usage_percent: 0.0094,
           bcd_version: '15.1',
           verdict: 'removed',
           version_added: '11',
           version_removed: '15.1',
         },
       ],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1',
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1 · 0.0094% usage',
     },
     {
       label: 'a removal and reintroduction inside samsung 5.0-5.4 (BCD 5.0, 5.2, 5.4) fails at 5.2',
@@ -415,17 +420,18 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
           bcd_browser: 'samsunginternet_android',
           bcd_version: '5.2',
           verdict: 'unsupported',
+          usage_percent: 0,
         },
       ],
-      line: '  - fails on samsung 5.0-5.4 → samsunginternet_android 5.2 (unsupported)',
+      line: '  - fails on samsung 5.0-5.4 → samsunginternet_android 5.2 (unsupported) · 0% usage',
     },
     {
       label: 'an addition partway fails at the lower endpoint, as before',
       feature: 'api.Addition',
       targets: 'ios_saf 15.1',
       verdict: 'fails',
-      failing: [{ ...SPANS_15, bcd_version: '15', verdict: 'unsupported' }],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (unsupported)',
+      failing: [{ ...SPANS_15, bcd_version: '15', verdict: 'unsupported', usage_percent: 0.0094 }],
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (unsupported) · 0.0094% usage',
     },
     {
       label: 'a ≤15.1 removal, unknown at 15, fails as removed at 15.1',
@@ -435,13 +441,14 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       failing: [
         {
           ...SPANS_15,
+          usage_percent: 0.0094,
           bcd_version: '15.1',
           verdict: 'removed',
           version_added: '11',
           version_removed: '≤15.1',
         },
       ],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed ≤15.1',
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed ≤15.1 · 0.0094% usage',
     },
     {
       label: 'support throughout clears',
@@ -455,8 +462,15 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       feature: 'listedAt',
       targets: 'ios_saf 15.1',
       verdict: 'fails',
-      failing: [{ ...SPANS_15, bcd_version: '15', verdict: 'before_feature_support' }],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (before_feature_support)',
+      failing: [
+        {
+          ...SPANS_15,
+          bcd_version: '15',
+          verdict: 'before_feature_support',
+          usage_percent: 0.0094,
+        },
+      ],
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (before_feature_support) · 0.0094% usage',
     },
   ])('$label', async ({ feature, targets, verdict, failing, line }) => {
     const result = await runToolContract(browsercompatCompareSupport, {

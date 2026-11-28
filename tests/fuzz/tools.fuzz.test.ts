@@ -9,6 +9,7 @@
 import type { AnyToolDefinition } from '@cyanheads/mcp-ts-core';
 import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { fuzzTool } from '@cyanheads/mcp-ts-core/testing/fuzz';
+import browserslist from 'browserslist';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { browsercompatCheckBaseline } from '@/mcp-server/tools/definitions/browsercompat-check-baseline.tool.js';
@@ -74,7 +75,7 @@ it('keeps compat_keys pages, totals, and continuations coherent across generated
     if (!resolution.found) throw new Error(`${feature} must resolve`);
     owned.set(feature, [...(resolution.compat_keys ?? [])]);
   }
-  expect([...owned.values()].map((keys) => keys.length)).toEqual([629, 69, 10, 0]);
+  expect([...owned.values()].map((keys) => keys.length)).toEqual([629, 83, 10, 0]);
 
   await fc.assert(
     fc.asyncProperty(
@@ -221,13 +222,14 @@ it('keeps failing_ranges identical on every page and equal to the failing rows a
       fc.subarray(POOL, { minLength: 1, maxLength: 4 }),
       fc.constantFrom(...QUERIES),
       fc.integer({ min: 3, max: 10 }),
-      async (features, targets, target_limit) => {
+      fc.constantFrom(undefined, 'CN', 'alt-as'),
+      async (features, targets, target_limit, usage_region) => {
         const pages: ReturnType<typeof browsercompatCompareSupport.output.parse>[] = [];
         let target_offset: number | undefined = 0;
         while (target_offset !== undefined) {
           const result: Awaited<ReturnType<typeof runToolContract>> = await runToolContract(
             browsercompatCompareSupport,
-            { features, targets, target_offset, target_limit },
+            { features, targets, target_offset, target_limit, usage_region },
           );
           expect(result.isError).not.toBe(true);
           pages.push(browsercompatCompareSupport.output.parse(result.structuredContent));
@@ -243,22 +245,32 @@ it('keeps failing_ranges identical on every page and equal to the failing rows a
         );
         const queryOrder = (await getTargetsService()).queryTokens(targets);
         expect([...tokens].sort()).toEqual([...queryOrder].sort());
+        const coverage = (tokens: string[]) =>
+          Number(browserslist.coverage(tokens, usage_region).toFixed(4));
 
         first.results.forEach((result, position) => {
           for (const page of pages) {
             expect(page.results[position]?.failing_ranges).toEqual(result.failing_ranges);
+            expect(page.results[position]?.failing_coverage_percent).toBe(
+              result.failing_coverage_percent,
+            );
           }
           if (result.failing_total === undefined) {
             expect(result.failing_ranges).toBeUndefined();
+            expect(result.failing_coverage_percent).toBeUndefined();
             return;
           }
           const rows = pages.flatMap((page) => page.results[position]?.failing_targets ?? []);
+          expect(result.failing_coverage_percent).toBe(coverage(rows.map(token)));
           /** Expanding each run over the query must reproduce the failing rows, in order. */
           const expanded: { agent: string; verdict: string; index: number }[] = [];
           for (const range of result.failing_ranges ?? []) {
             const start = queryOrder.indexOf(`${range.agent} ${range.newest}`);
             expect(start).toBeGreaterThanOrEqual(0);
             expect(queryOrder[start + range.count - 1]).toBe(`${range.agent} ${range.oldest}`);
+            expect(range.usage_percent).toBe(
+              coverage(queryOrder.slice(start, start + range.count)),
+            );
             for (let step = 0; step < range.count; step++) {
               expanded.push({ agent: range.agent, verdict: range.verdict, index: start + step });
             }

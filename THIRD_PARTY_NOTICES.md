@@ -6,10 +6,10 @@ attribution those datasets require.
 
 | Dataset | Version range | License | Source |
 |:--------|:--------------|:--------|:-------|
-| `@mdn/browser-compat-data` | ^8.1.8 | CC0-1.0 | https://github.com/mdn/browser-compat-data |
-| `web-features` | ^3.45.0 | Apache-2.0 | https://github.com/web-platform-dx/web-features |
-| `caniuse-lite` | ^1.0.30001823 | CC-BY-4.0 | https://github.com/browserslist/caniuse-lite |
-| `browserslist` | ^4.29.5 | MIT | https://github.com/browserslist/browserslist |
+| `@mdn/browser-compat-data` | ^8.1.11 | CC0-1.0 | https://github.com/mdn/browser-compat-data |
+| `web-features` | ^3.48.0 | Apache-2.0 | https://github.com/web-platform-dx/web-features |
+| `caniuse-lite` | ^1.0.30001828 | CC-BY-4.0 | https://github.com/browserslist/caniuse-lite |
+| `browserslist` | ^4.29.6 | MIT | https://github.com/browserslist/browserslist |
 
 Every tool response echoes the exact version of each dataset it answered from, under
 `data_version`.
@@ -243,8 +243,8 @@ beyond carrying the license text below and stating this attribution.
 
 Browser usage and support statistics from the Can I Use project, licensed under the Creative
 Commons Attribution 4.0 International License. CC BY 4.0 requires attribution wherever the
-data is conveyed, so alongside this file every tool response that quotes a usage percentage
-carries this string verbatim in its `attribution` field:
+data is conveyed. Every response with a usage percentage credits Can I Use in its `attribution`
+field. Regional comparisons identify the selected audience. The global attribution reads:
 
 > Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.6% of global traffic; the remainder is untracked and unknown.
 

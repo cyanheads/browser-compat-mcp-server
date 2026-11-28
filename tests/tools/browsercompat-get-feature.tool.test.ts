@@ -112,8 +112,8 @@ describe('browsercompat_get_feature — multi-key ids (D26 as amended by D53, Co
     expect(result.status).toBeUndefined();
     expect(result.mdn_url).toBeUndefined();
     expect(result.spec_urls).toBeUndefined();
-    expect(result.compat_keys).toHaveLength(69);
-    expect(result.compat_keys_total).toBe(69);
+    expect(result.compat_keys).toHaveLength(83);
+    expect(result.compat_keys_total).toBe(83);
     expect(result).not.toHaveProperty('compat_keys_next_offset');
     expect(result.compat_keys).toContain('css.properties.display.grid');
     expect(result.guidance).toBeUndefined();
@@ -262,7 +262,7 @@ describe('browsercompat_get_feature — Baseline not_mapped enrichment (D14)', (
 describe('browsercompat_get_feature — enrichment: data_version', () => {
   it('always echoes data_version, even on a miss', async () => {
     const { ctx } = await run({ feature: 'nope-xyz' });
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.8' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
   });
 });
 
@@ -285,7 +285,7 @@ describe('browsercompat_get_feature — resolve: true', () => {
       },
       name: 'Container queries (size)',
     });
-    expect(result.compat_keys).toHaveLength(12);
+    expect(result.compat_keys).toHaveLength(13);
     expect(result.support).toBeUndefined();
     const blocks = browsercompatGetFeature.format?.(result);
     const text = (blocks?.[0] as { text: string } | undefined)?.text;

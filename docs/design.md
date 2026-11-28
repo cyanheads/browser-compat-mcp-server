@@ -10,11 +10,11 @@
 | `browsercompat_get_feature` | Get the full compatibility record for one web feature: Baseline state and date, deprecation and standards status, per-browser version-added/removed with flags, prefixes and partial-implementation notes, every other support statement per browser, and MDN/spec links. | `feature: string`, `resolve?: boolean`, `include_runtimes?: boolean`, `subkeys_offset?: number`, `compat_keys_offset?: number` | `readOnlyHint`, `idempotentHint`, `openWorldHint: false` |
 | `browsercompat_check_baseline` | Check whether one or more features are safe to ship: Baseline state and date, the limiting browser and version, deprecated/discouraged flags, and the percentage points of global traffic that would be excluded. | `features: string[]`, `resolve?: boolean` | `readOnlyHint`, `idempotentHint`, `openWorldHint: false` |
 | `browsercompat_search_features` | Find web features by plain name or keyword when the canonical key is unknown, across CSS, JavaScript, HTML, Web APIs, SVG, MathML, WebAssembly, and HTTP headers. | `query: string`, `namespace?: string`, `baseline?: string`, `group?: string`, `snapshot?: string`, `limit?: number`, `offset?: number` | `readOnlyHint`, `idempotentHint`, `openWorldHint: false` |
-| `browsercompat_compare_support` | Compute whether a set of features clears an explicit browserslist target query: a whole-query verdict, evaluated coverage, and failing version runs per feature on every call, with the failing and unevaluated target rows paged `target_limit` query targets at a time, ten by default. | `features: string[]`, `targets: string`, `resolve?: boolean`, `target_offset?: number`, `target_limit?: number` | `readOnlyHint`, `idempotentHint`, `openWorldHint: false` |
+| `browsercompat_compare_support` | Compute whether a set of features clears an explicit browserslist target query: a whole-query verdict, evaluated coverage, and failing version runs per feature on every call, with the failing and unevaluated target rows paged `target_limit` query targets at a time, ten by default. | `features: string[]`, `targets: string`, `usage_region?: string`, `resolve?: boolean`, `target_offset?: number`, `target_limit?: number` | `readOnlyHint`, `idempotentHint`, `openWorldHint: false` |
 
 ### Resources
 
-None. See [D17](#decisions-log).
+The published guide is available at `skill://browser-compat-guide/SKILL.md`. There are no custom resource definitions (D17).
 
 ### Prompts
 
@@ -231,7 +231,7 @@ These seven rules are shared by every tool. Implement them once in the service l
 Every tool takes the same `feature` string and resolves it in a fixed order. BCD keys always contain a dot and web-features ids never do (verified: 0 of 1,226 ids contain a dot, 0 BCD leaf paths are a single segment, and no leaf path equals an id), so the namespaces cannot collide.
 
 1. Trim. The bound is enforced before the resolver runs, split across two surfaces: the input schema rejects an empty or over-200-character string by name, and a whitespace-only string — the one case a length validator cannot express — reaches the handler as `invalid_feature_input`. Enforcing either bound in both places would leave the contract entry unreachable while still reading as covered.
-2. **Exact BCD key**, case-sensitive, against the 20,933-key leaf index.
+2. **Exact BCD key**, case-sensitive, against the BCD leaf index.
 3. **Exact web-features id**, case-sensitive, against the 1,226 ids.
 4. **Lowercased retry of step 3 only.** All web-features ids match `^[a-z0-9-]+$`, so lowercasing is unambiguous there. It is *not* applied to BCD keys: four pairs collide case-insensitively — `api.Crypto`/`api.crypto`, `api.Origin`/`api.origin`, `api.Performance`/`api.performance`, `api.Scheduler`/`api.scheduler`.
 5. **Redirect follow.** A hit whose `kind` is `moved` or `split` has no `status`. With a single `redirect_target`, follow it once and report `resolved_via: 'redirect'`. With `redirect_targets` — 2 `split` entries in the current data, one with 2 targets and one with 3 (`text-wrap-style` → `text-wrap`, `text-wrap-balance`, `text-wrap-pretty`) — return a miss whose `guidance` names every target, not a fixed count of them.
@@ -270,7 +270,7 @@ resolved_as: {
 
 `supportAt(leaf, bcdBrowserId, targetIndex)`:
 
-1. `support[bcdBrowserId]` absent → `unknown`. **Absence is not `false`** — six browsers carry entries on only 18,842 of 20,933 leaves.
+1. `support[bcdBrowserId]` absent → `unknown`. A missing statement supplies no evidence of support or a known failure.
 2. Normalize the entry to an array. Evaluate every statement; do not assume the first is current.
 3. Per statement:
    - `version_added: false` → never applies.
@@ -334,11 +334,11 @@ Hand-maintained table in `src/data/browserslist-bcd-map.ts`. Verified against th
 | `kaios` | KaiOS Browser | — | |
 | `ie_mob` | IE Mobile | — | |
 
-12 mapped, 7 unmapped. Combined `usage_global` of the seven: **0.6718%** (`and_uc` 0.5793, `and_qq` 0.0924, the other five 0.0000). Report it per call via `browserslist.coverage(uncheckedTokens)`, never a hardcoded constant.
+The 19 browser agents include 12 mapped and 7 unmapped. The additional browserslist runtime `node` maps to `nodejs` and contributes zero browser traffic. Combined `usage_global` of the seven: **0.6718%** (`and_uc` 0.5793, `and_qq` 0.0924, the other five 0.0000). Report it per call via `browserslist.coverage(uncheckedTokens)`, never a hardcoded constant.
 
 `webview_ios` is the one reported BCD browser with no browserslist agent; it never appears as a target.
 
-The map declares all 19 agents explicitly, mapped or `null`. A unit test asserts that every key of `browserslist.data` appears in the map, so a new caniuse agent breaks the test suite instead of silently vanishing from `unchecked_targets`.
+The map declares every caniuse agent and the browserslist Node.js runtime explicitly. A unit test asserts that every key of `browserslist.data` appears in the map, so a new caniuse agent breaks the test suite instead of silently vanishing from `unchecked_targets`.
 
 ### 5. Baseline
 
@@ -349,7 +349,7 @@ Read from `status.by_compat_key[bcdKey]` when resolving a BCD key, and from the 
 | `widely` | `status.baseline === 'high'` |
 | `newly` | `status.baseline === 'low'` |
 | `limited` | `status.baseline === false` |
-| `not_mapped` | the BCD key appears in no `by_compat_key` — 4,986 leaves (23.8%) |
+| `not_mapped` | the BCD key appears in no `by_compat_key` — 5,072 leaves (23.9%) |
 
 `not_mapped` is an explicit state with an explicit reason, never an absent field.
 
@@ -357,20 +357,20 @@ Dates: `since_date` from `baseline_low_date` (when the feature became newly avai
 
 394 leaves carry a `web-features:` tag but have no `by_compat_key` entry (e.g. `api.Animation.commitStyles.endpoint_inclusive_commitStyles` tagged `web-features:web-animations`). Those report `baseline: not_mapped` while still populating `resolved_as.baseline_id` from the tag. 777 leaves carry more than one tag. The tag is a hint for the feature id; `by_compat_key` is the authority for Baseline.
 
-20 `kind: feature` entries have no `compat_features` at all — `ad-selection`, `color-contrast`, `declarative-webmcp`, `document-modelcontext`, `gamut-mapping`, `http2`, `http3`, `image-function`, `install`, `intersection-observer-v2`, `manifest-localization`, `mixin`, `navigator-install`, `notifications-apps`, `offline-audio-context-incremental-rendering`, `opaquerange`, `portal`, `rhythmic-sizing`, `target-within`, `usermedia`. Resolving one is `found: true` with no `support` rows and `outcome: 'no_compat_data'`.
+A `kind: feature` entry can have no `compat_features` (for example, `http2`). It resolves with `found: true`, `outcome: 'no_compat_data'`, and no support rows.
 
 ### 6. Search index
 
-One row per searchable entity: 20,933 BCD leaves plus the 20 `compat_features`-less features = **20,953 rows**. Of the 12 `moved`/`split` entries, only the 10 `moved` entries — which carry a single `redirect_target` — are indexed as alias rows pointing at it. The 2 `split` entries carry `redirect_targets` (plural, 2–3 targets) and have no single target to alias to; a split id resolves instead through the feature resolver's split-miss guidance (§1 step 5), independent of the search index.
+One row per searchable entity. BCD 8.1.11 contributes 21,223 leaves and web-features 3.48.0 contributes 18 features without BCD keys, for 21,241 rows. Of the 12 `moved`/`split` entries, only the 10 `moved` entries — which carry a single `redirect_target` — are indexed as alias rows pointing at it. The 2 `split` entries carry `redirect_targets` (plural, 2–3 targets) and have no single target to alias to; a split id resolves instead through the feature resolver's split-miss guidance (§1 step 5), independent of the search index.
 
 | Row field | Source | Coverage |
 |:----------|:-------|:---------|
-| `bcd_key` | leaf path | 20,933 |
+| `bcd_key` | leaf path | every BCD leaf |
 | `baseline_id` | `by_compat_key` ownership, else the first `web-features:` tag | 16,116 leaves reach an id (15,947 by ownership, plus 169 more by tag only — 100 `by_compat_key` leaves carry no tag at all, so tag coverage alone (16,016) undercounts) |
 | `name` | web-features `name`, joined onto every leaf its feature owns | 1,224 distinct names, 0 duplicates |
 | `description` | web-features plain-text `description`, else BCD `description` normalized once at ingestion with anchor labels/URLs preserved and entities decoded | 1,224 / 5,166 |
 | `caniuse_title` | `caniuse-lite` `feature(id).title` via the feature's `caniuse[]` array | 339 features → 8,187 leaves |
-| `path_tokens` | leaf path split on `.` and camelCase boundaries | 20,933 |
+| `path_tokens` | leaf path split on `.` and camelCase boundaries | every BCD leaf |
 | `groups` | the feature's `group` ids plus every ancestor group, via `baseline_id` | 16,136 rows reach a feature; the 4,817 with no `baseline_id` carry none |
 | `snapshots` | the feature's `snapshot` ids, via `baseline_id` | 45 features |
 
@@ -433,9 +433,9 @@ The vocabulary tool, and the standing routing target for every recovery string, 
 |:------|:--------|:-----------------|
 | `bcd_namespaces` | 12 | `count` = leaf count; `detail` = one line plus an example key |
 | `bcd_browsers` | 17 | `reported` (type is desktop or mobile), `detail` = type, upstream, release count, newest released version |
-| `browserslist_agents` | 19 | `bcd_browser` (or null), `usage_percent` = agent total `usage_global` |
-| `baseline_states` | 4 | `maps_from` = the raw `status.baseline` value (`null` for `not_mapped`, which has none); `count` = BCD leaves in that state — 9,033 `widely` / 1,276 `newly` / 5,638 `limited` / 4,986 `not_mapped`, summing to all 20,933 leaves. This is per-key, not the feature-level split (646/123/429 features) in Data Sources — see D28. |
-| `groups` | 105 | web-features group id and name; `detail` names the parent and says to pass the id as `group` to `browsercompat_search_features` (nested groups included) |
+| `browserslist_agents` | 20 | `bcd_browser` (or null), global `usage_percent` per agent, including zero for Node.js |
+| `baseline_states` | 4 | `maps_from` identifies the source Baseline value, and `count` gives the BCD leaves in that state. |
+| `groups` | 106 | web-features group id and name; `detail` names the parent and says to pass the id as `group` to `browsercompat_search_features` (nested groups included) |
 | `snapshots` | 11 | `spec_url`; `detail` says to pass the id as `snapshot` to `browsercompat_search_features` |
 
 **Errors:** none declared. `topic` is a Zod enum, so an invalid value is rejected as `InvalidParams` before the handler runs.
@@ -625,15 +625,7 @@ The ranking is a total order over a static snapshot, so a plain offset is stable
 
 Zero hits are a successful empty result, not an error.
 
-**Zero-hit notice fragments** (condition → fragment, each routing to a concrete next call). When several filters are set, only the first in the order of this table is named; a snapshot goes first because all 11 together cover 45 features:
-
-| Condition | Fragment |
-|:----------|:---------|
-| `snapshot` filter was set | `No match in the <snapshot> snapshot. Re-run without snapshot, or call browsercompat_list_reference with topic snapshots to pick a different edition.` |
-| `group` filter was set | `No match in the <group> group or the groups nested under it. Re-run without group, or call browsercompat_list_reference with topic groups to pick a different group.` |
-| `namespace` filter was set | `No match in the <ns> namespace. Re-run without namespace, or call browsercompat_list_reference with topic bcd_namespaces to pick a different area.` |
-| `baseline` filter was set | `No match at Baseline <state>. Re-run without the baseline filter — <share>% of BCD keys are not_mapped and are excluded by any other baseline value.` — `<share>` is computed at call time from the live not_mapped count, not a hardcoded figure (24.9% today) |
-| no filters set | `No feature matched "<query>". Try the CSS property, JS method, or HTML element name on its own, or call browsercompat_list_reference with topic bcd_namespaces to browse by area.` |
+On a filtered search with zero total matches, check the query without filters. If any rows match, `noMatchNotice` names all the active filters and gives the whole unfiltered count. Otherwise it gives the ordinary query guidance. A positive total with an exhausted page returns `offsetNotice`.
 
 **Enrichment**
 
@@ -655,7 +647,7 @@ Zero hits are a successful empty result, not an error.
 
 ### `browsercompat_compare_support`
 
-**Description:** `Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the count of failing targets, those targets grouped into runs of consecutive query targets per browser in failing_ranges, and its own evaluated and unevaluated target counts with the percentage points of global traffic each covers. The target rows behind those numbers — which release each target maps to, which targets were not evaluated and why, and the failing and unevaluated targets of each feature, a failing row carrying the prefix, alternative name, or flag behind its verdict — cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and the verdicts, coverage, and totals stay identical on every page. A target counts as evaluated only where compatibility data was read for it, so a feature clears only when every target in the query was evaluated and supports it, and is inconclusive otherwise — a query that includes a browser with no compatibility data, as "defaults" does, never clears. A BCD key is judged on its own per-browser support. A web-features id spanning several keys, such as grid, is judged on the release web-features lists for the feature as a whole in each Baseline core browser, as support_source says; its other browsers are not evaluated.`
+Compute whole-query support for up to 20 features against an explicit browserslist expression. Failures carry traffic percentages per feature, per version run, and per paged target. Use `usage_region` to weigh those same targets against a regional audience.
 
 **Input**
 
@@ -664,6 +656,7 @@ Zero hits are a successful empty result, not an error.
 | `features` | `string[]` (1–100), required | BCD keys or web-features ids, 1–200 characters per entry. The first 20 are compared and the rest come back in `omitted_features`, with the same per-entry bounds at every position, as on `browsercompat_check_baseline` (D56). |
 | `targets` | `string`, required | A browserslist query, e.g. `defaults` or `> 0.5%, last 2 versions`. Required rather than defaulted: browserslist reads `.browserslistrc`, `package.json`, and `BROWSERSLIST` from the process working directory when no query is passed, which in a container is the image and not the caller's project. |
 | `resolve` | `boolean`, default `false` | as above |
+| `usage_region` | optional string | Country or regional usage dataset, for example `CN` or `alt-as`. Selects the audience for every usage figure independently of `targets`. Omit for global traffic. |
 | `target_offset` | `integer` ≥ 0, default `0` | Zero-based position in the query's ordered target list where the page of target rows starts. Pass the previous response's `nextOffset` to continue. An offset at or past the end is an ordinary response with no target rows. |
 | `target_limit` | `integer` 1–1000, default `10` | Number of query targets the page covers: the page holds exactly that many, fewer only on the last page, and `cap` reports the requested size (D62, amending D52 and D56). It bounds every list of target rows and never the evaluation. |
 
@@ -673,13 +666,13 @@ A negative or non-integer `target_offset`, and a `target_limit` of 0 or 1001, ar
 
 | # | Step | On failure |
 |:--|:-----|:-----------|
-| 1 | Parse with the installed browserslist parser and reject `extends`, `popularity_in_config_stats`, `cover_config`, and `browserslist_config` nodes before resolution; then `browserslist(targets, { path: false })` with discovery disabled | Config-dependent nodes or `BrowserslistError` → `invalid_target_query`; `current node` still reaches resolution and the existing `no_targets_resolved` error |
+| 1 | Parse with the installed browserslist parser and reject `extends`, `popularity_in_config_stats`, `cover_config`, and `browserslist_config` nodes before resolution; then `browserslist(targets, { path: false })` with discovery disabled | Config-dependent nodes or `BrowserslistError` → `invalid_target_query`; `current node` resolves through the Node.js version inventory |
 | 2 | Split tokens by agent, map through the browserslist↔BCD table | unmapped agent → unchecked, reason `no_bcd_browser` |
-| 3 | `resolveTargetVersion` per mapped token | unresolvable → unchecked, reason `unknown_version` |
+| 3 | Resolve each mapped target using BCD release order | A numeric endpoint above the latest recorded numeric version makes the token `unknown_version`. Gaps between recorded releases still use the nearest release at or below the requested version. |
 | 4 | If no token resolved **and** no token was a mapped agent carrying an unresolvable version → `no_targets_resolved` | error |
 | 5 | Resolve each feature; `supportAt` against every mapped target in the query — once per release a grouped token spans, the oldest failing release deciding (D61) — once per distinct key, or, for a multi-key id, `featureSupportAt` against its `status.support`, once per distinct id | `unknown` verdict → unchecked for that feature, reason `no_bcd_data` (key) or `no_feature_level_data` (feature level); a zero-key id is `ambiguous`. Failing targets are grouped into `failing_ranges` in the same pass |
 | 6 | Intersect the per-feature evaluated sets into the aggregate; everything else in the query is unchecked, a target several features left unchecked taking the reason of the earliest compared result | no comparable feature → every mapped target unchecked, reason `no_comparable_feature` |
-| 7 | `browserslist.coverage()` over each evaluated and unchecked token set, per feature and in aggregate | — |
+| 7 | Weight evaluated, unchecked and failing token sets against the selected audience. Sum raw token weights before rounding each aggregate to four decimals. | — |
 | 8 | Project every list of target rows onto the tokens in `[target_offset, target_offset + target_limit)` | an empty page adds `offsetNotice` |
 
 **Output** — whole-query fields are identical on every page; page rows cover only the query targets on the page.
@@ -687,6 +680,7 @@ A negative or non-integer `target_offset`, and a `target_limit` of 0 or 1001, ar
 | Field | Type | Scope | Notes |
 |:------|:-----|:------|:------|
 | `query_echo` | string | query | the targets string as parsed |
+| `usage_region` | string, optional | query | normalized audience for regional coverage |
 | `comparable_features` | integer | query | entries among the first 20 of `features` that were compared; a `miss` or `ambiguous` entry is not comparable, and a repeated entry counts each time |
 | `targets_resolved` | array | page | the mapping inventory: `{ agent, version_token, bcd_browser, bcd_version, bcd_release_index, evaluated }` for each page target that maps onto a release; `bcd_version` and `bcd_release_index` stay at the lower endpoint's release for a grouped token such as `ios_saf 15.0-15.1`, which is judged at every release through its upper endpoint's. `evaluated` is true when every compared feature has data for the target |
 | `targets_resolved_total` | integer | query | targets that map onto a release |
@@ -695,24 +689,25 @@ A negative or non-integer `target_offset`, and a `target_limit` of 0 or 1001, ar
 | `unchecked_targets_total` | integer | query | the rest of the query; `evaluated_targets_total + unchecked_targets_total` is the number of targets in the query |
 | `target_coverage_percent` | number | query | `browserslist.coverage()` of the targets counted in `evaluated_targets_total`; 0 when `comparable_features` is 0 |
 | `unchecked_coverage_percent` | number | query | `browserslist.coverage()` of the targets counted in `unchecked_targets_total` |
-| `results` | array | mixed | `{ input, found, resolved_as, name?, support_source?, verdict, failing_targets[], failing_total?, failing_ranges[]?, evaluated_total?, evaluated_coverage_percent?, unchecked_total?, unchecked_coverage_percent?, unchecked_targets[]?, compat_keys?, compat_keys_total?, guidance? }`, one per evaluated entry |
+| `results` | array | mixed | `{ input, found, resolved_as, name?, support_source?, verdict, failing_targets[], failing_total?, failing_coverage_percent?, failing_ranges[]?, evaluated_total?, evaluated_coverage_percent?, unchecked_total?, unchecked_coverage_percent?, unchecked_targets[]?, compat_keys?, compat_keys_total?, guidance? }`, one per evaluated entry |
 | `omitted_features` | string[], optional | call | entries 21 onward, verbatim and in input order; present only when non-empty (D56) |
 | `all_clear` | boolean | query | true only when every result is `clears` and `omitted_features` is absent |
 
-A compared result carries `support_source`, `failing_total`, `failing_ranges`, `evaluated_total`, `evaluated_coverage_percent`, `unchecked_total`, and `unchecked_coverage_percent` over the whole query, plus its own `failing_targets` and `unchecked_targets` rows for the page; `evaluated_total + unchecked_total` is the number of targets in the query. `support_source` is `bcd_key` for a key and `web_features_feature` for a multi-key id judged on its feature-level support (Core Mechanics §2, §7); the latter also keeps its first 10 `compat_keys` with `compat_keys_total`, as on `browsercompat_check_baseline` (D55). A `miss` or `ambiguous` result carries none of these and an empty `failing_targets`. A mapped target that lacks data for some compared feature appears in both top-level lists: in `targets_resolved` with `evaluated: false`, and in `unchecked_targets` with `no_bcd_data` or `no_feature_level_data` — the reason of the earliest compared result that left it unchecked. `css.selectors.has` with `grid` on `defaults` evaluates 31 and 25 targets respectively; the top level reports the intersection, 25 evaluated and 11 unchecked (5 `no_bcd_browser`, 6 `no_feature_level_data`).
+A compared result carries `support_source`, `failing_total`, `failing_coverage_percent`, `failing_ranges`, `evaluated_total`, `evaluated_coverage_percent`, `unchecked_total`, and `unchecked_coverage_percent` over the whole query, plus its own `failing_targets` and `unchecked_targets` rows for the page; `evaluated_total + unchecked_total` is the number of targets in the query. `support_source` is `bcd_key` for a key and `web_features_feature` for a multi-key id judged on its feature-level support (Core Mechanics §2, §7); the latter also keeps its first 10 `compat_keys` with `compat_keys_total`, as on `browsercompat_check_baseline` (D55). A `miss` or `ambiguous` result carries none of these and an empty `failing_targets`. A mapped target that lacks data for some compared feature appears in both top-level lists: in `targets_resolved` with `evaluated: false`, and in `unchecked_targets` with `no_bcd_data` or `no_feature_level_data` — the reason of the earliest compared result that left it unchecked. `css.selectors.has` with `grid` on `defaults` evaluates 34 and 28 targets respectively on BCD 8.1.11; the top level reports the intersection, 28 evaluated and 11 unchecked (5 `no_bcd_browser`, 6 `no_feature_level_data`).
 
 `targets_resolved` can legitimately be empty for the whole query — a query whose every token is a mapped agent with an unresolvable version (`safari TP`) is an ordinary response, not an error: every token lands in `unchecked_targets` with its own reason, every feature is `inconclusive`, both coverage figures follow from the token split, and `all_clear` is false. `format()` renders `No target version maps to a browser-compat-data release.` under **Targets mapped to a release** rather than an empty table, so the per-token reasons under **Not evaluated for every compared feature** are what the reader is left with.
 
-`verdict` ∈ `clears` \| `fails` \| `inconclusive` \| `miss` \| `ambiguous`, judged over the whole query (Core Mechanics §2). Each `failing_targets` entry is `{ agent, version_token, bcd_browser, bcd_version, verdict }` with the verdict that caused the failure, so `partial` and `flagged` failures are distinguishable from plain `unsupported`. `bcd_version` is the release the failure was found at: the release the token maps to, or for a grouped token the oldest failing release it spans — `css.properties.anchor-name` on `ios_saf 18.5-18.7` stays `unsupported` at `18.5`, while the removal rows of `ios_saf 15.0-15.1` read `removed` at `15.1`. A row judged on a key adds the fields of the BCD statement behind its verdict — `version_added?`, `version_added_is_upper_bound?`, `version_removed?`, `version_last?`, `partial?`, `prefix?`, `alternative_name?`, `flags?` — so `backdrop-filter` on `safari 15` reads `{ …, verdict: "prefixed", version_added: "9", prefix: "-webkit-" }` (Core Mechanics §2, D57).
+`verdict` ∈ `clears` \| `fails` \| `inconclusive` \| `miss` \| `ambiguous`, judged over the whole query (Core Mechanics §2). Each `failing_targets` entry is `{ agent, version_token, bcd_browser, bcd_version, verdict, usage_percent }` with the verdict that caused the failure, so `partial` and `flagged` failures are distinguishable from plain `unsupported`. `bcd_version` is the release the failure was found at: the release the token maps to, or for a grouped token the oldest failing release it spans — `css.properties.anchor-name` on `ios_saf 18.5-18.7` stays `unsupported` at `18.5`, while the removal rows of `ios_saf 15.0-15.1` read `removed` at `15.1`. A row judged on a key adds the fields of the BCD statement behind its verdict — `version_added?`, `version_added_is_upper_bound?`, `version_removed?`, `version_last?`, `partial?`, `prefix?`, `alternative_name?`, `flags?` — so `backdrop-filter` on `safari 15` reads `{ …, verdict: "prefixed", version_added: "9", prefix: "-webkit-" }` (Core Mechanics §2, D57).
 
-`failing_ranges` summarizes every failing target of the result across the whole query, so a caller learns which browsers break a feature without paging (D58). Each run is `{ agent, newest, oldest, count, verdict }`: consecutive query targets of one browserslist agent that fail with the same verdict, `newest` and `oldest` being the first and last version tokens of the run. Runs follow query order — browserslist's agent order, newest run first — and a run breaks on a change of agent or verdict and at any target that passed or was not evaluated for that feature, so it never spans a version the query does not contain. The counts sum to `failing_total`, the list is identical on every page, and it is `[]` when nothing failed. `javascript.builtins.Array.fromAsync` on `defaults` carries `[{ agent: "chrome", newest: "120", oldest: "109", count: 2, verdict: "unsupported" }, { agent: "op_mob", newest: "80", oldest: "80", count: 1, verdict: "unsupported" }]` on all four pages, though its rows fall on pages 2 and 3. `api.AudioTrack` on `firefox 34` to `31` splits into a `flagged` run and an `unsupported` one, and `css.properties.line-clamp` on `safari 18.4, 18.3, 18.2, 17` gives two one-target `prefixed` runs around the two releases that passed. On BCD 8.1.5 against `since 2000` no key has more than 4 runs on one agent (`api.Document.visibilitychange_event` on `opera`) or 22 in all (`css.properties.line-clamp`), while one key fails 681 of the 691 targets. The failing verdict is one shared enum across both sources: `partial`, `prefixed`, `flagged`, `removed`, `unsupported`, and `preview_only` from `supportAt`, plus `before_feature_support` (the target predates the release web-features lists — `popover` on `defaults` fails `chrome 109` this way) and `no_feature_support` (no release listed for that core browser — `anchor-positioning` on any Chrome target) from the feature-level path. `ambiguous` fires only when a web-features id owns no BCD keys at all (`http2`): there is no support data to judge, `compat_keys` is empty with `compat_keys_total` 0, and `guidance` points to `browsercompat_check_baseline`. `all_clear` requires every result to be `clears`, so a single `ambiguous` result blocks it same as a `fails`, and so does any entry in `omitted_features`.
+`failing_ranges` groups consecutive failing query targets with the same agent and verdict. A passing or unchecked target ends the run. Each run carries its endpoints, count, verdict, and `usage_percent`. The run list and `failing_coverage_percent` describe all targets on every page. Add the raw weights before rounding each aggregate. A sum of displayed row percentages can differ in its last digit. A compared feature with no failures has zero failing coverage. Misses and ambiguous results omit it. Key-level failures use `partial`, `prefixed`, `flagged`, `removed`, `unsupported`, or `preview_only`. Feature-level failures use `before_feature_support` when the target predates the recorded release and `no_feature_support` when web-features lists no release for that core browser. An id with no BCD keys (such as `http2`) yields `ambiguous`. Either `ambiguous` or any `omitted_features` prevents `all_clear`.
 
 **Errors**
 
 | reason | code | when | recovery |
 |:-------|:-----|:-----|:---------|
-| `invalid_target_query` | `ValidationError` | browserslist rejected the query (`err.browserslist === true`), or it requires config packages or custom configuration | `Use a self-contained query without config packages or custom configuration — call browsercompat_list_reference with topic browserslist_agents for the 19 valid agent ids. A negation-only query needs a base, e.g. "defaults, not dead" rather than "not dead".` |
-| `no_targets_resolved` | `ValidationError` | the query matched no browser versions at all, or only agents with no BCD counterpart | `Widen the targets query so it selects at least one browser that has compatibility data — call browsercompat_list_reference with topic browserslist_agents to see which of the 19 agents do.` |
+| `invalid_target_query` | `ValidationError` | browserslist rejects the query or it requires custom configuration | Use a self-contained query and look up supported agents in `browsercompat_list_reference`. |
+| `unknown_region` | `ValidationError` | `usage_region` has invalid syntax or no bundled data | Use a supported country code (`CN`) or regional code (`alt-as`). |
+| `no_targets_resolved` | `ValidationError` | the query matched no versions or only agents with no BCD counterpart | Widen the query to include a mapped agent listed in `browsercompat_list_reference`. |
 | `invalid_feature_input` | `ValidationError` | any `features` entry is whitespace-only. An empty or over-200-character entry is rejected against the input schema instead | `Replace the whitespace-only entry with a BCD key such as css.selectors.has or a web-features id such as has; use browsercompat_search_features to find one.` |
 
 The browserslist error message is forwarded verbatim in the thrown message — it names the offending token (`Unknown browser Xyz`) better than any rewrite would.
@@ -737,7 +732,9 @@ The trailer names agents and counts; it never repeats target rows.
 
 **`format()`** leads with the whole-query summary, then each feature's verdict with its totals and its rows for the page, then the two target tables. Neither table is ever omitted: a page with no rows says how many exist elsewhere, since an absent unchecked block is what would let a clean pass be misread. Percentages are the structured values, unrounded.
 
-Worked example — page 1 of `features: ["css.selectors.has", "javascript.builtins.Array.fromAsync", "css.properties.anchor-name"]` against `targets: "defaults"`, computed against BCD 8.1.5, browserslist 4.29.3, and caniuse-lite 1.0.30001815 (35 tokens, 30 of them mapped to a release):
+With caniuse-lite 1.0.30001828, `css.selectors.has` against `> 1% in CN` selects 15 targets. Passing `usage_region: "CN"` gives 64.3494 percentage points evaluated and 8.9883 unchecked. The one known failure accounts for 5.0486 points of the evaluated traffic. Without `usage_region`, the same unchecked targets account for 0.6718 points globally.
+
+Historical output before failing coverage and regional weighting — page 1 of `features: ["css.selectors.has", "javascript.builtins.Array.fromAsync", "css.properties.anchor-name"]` against `targets: "defaults"`, computed against BCD 8.1.5, browserslist 4.29.3, and caniuse-lite 1.0.30001815 (35 tokens, 30 of them mapped to a release):
 
 ```
 # 0 of 3 features clears `defaults`
@@ -806,7 +803,7 @@ Both `fails` verdicts on this page rest on targets further into the query: the p
 
 Coverage diverges per feature when the compared keys do not record the same browsers. `css.selectors.has` with `webextensions.api.action.enable` on `defaults`: `has` is evaluated on 30 targets (83.9128%) with 5 unchecked (0.7324%); the extension key records nothing for `and_chr 154`, `android 154`, `op_mob 80`, `samsung 30`, and `samsung 29`, so it is evaluated on 25 (37.7322%) with 10 unchecked (46.913%). The top level reports the intersection — `evaluated_targets_total` 25, `target_coverage_percent` 37.7322, `unchecked_coverage_percent` 46.913 — and both verdicts are `inconclusive`.
 
-Measured on the largest page of each walk the contract tests run, as structured / text / serialized bytes: 20 features against `since 2000` (705 targets, 71 pages) 50,771 / 28,934 / 80,002; the 20 ids owning the most compat keys against `since 2000` 46,689 / 38,945 / 86,142; 20 copies of `grid` against `defaults` 27,850 / 26,534 / 54,784; 20 copies of `css.selectors.has` against `defaults` 15,746 / 13,229 / 29,313. `support_source`, the failing rows' statement fields, and `failing_ranges` repeated on every page took that largest `since 2000` page from 32,344 bytes of `structuredContent` in 0.2.0 to 50,676 on BCD 8.1.5, 17,288 of them from `failing_ranges` (D58). The contract tests pin one set of ceilings, about a quarter above the worst page on each surface — 64,000 bytes structured, 48,000 text, 107,000 serialized, and 1,000 for the trailer — and every walk asserts all of them. The walks run at the default `target_limit` of 10, so the ceilings bound the default page only: a larger `target_limit` is a page the caller asked for and has no byte budget (D62). The multi-key walk is the largest on text and serialized: on its last page every feature-level result carries a failing or unevaluated row for each of ten old targets beside its ten `compat_keys` (Known Limitations). 20 copies of `svg` against `last 1 chrome version` serializes to 33,940 bytes.
+The default-page contract walks query targets ten at a time. With BCD 8.1.11 and caniuse-lite 1.0.30001828, the 20-feature `since 2000` walk peaks at 94,423 serialized bytes globally and 94,486 in CN. The 20 largest multi-key features peak at 40,378 bytes of text globally. The contract tests guard structured, text, serialized, and enrichment-trailer sizes separately. These checks cover the default page only. Larger pages honor the caller’s `target_limit` (D62).
 
 **Annotations:** `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`.
 
@@ -816,10 +813,10 @@ Measured on the largest page of each walk the contract tests run, as structured 
 
 | Service | Wraps | Used By |
 |:--------|:------|:--------|
-| `bcd-service` | `@mdn/browser-compat-data` — flat leaf index (20,933 keys), per-browser release-index maps, reported-browser set, `resolveTargetVersion`, `supportAt` and `supportRows` (with `other_statements`), the limiting-browser rule for keys and feature-level listings, `featureSupportAt` | all five tools |
+| `bcd-service` | `@mdn/browser-compat-data` — flat leaf index, per-browser release-index maps, reported-browser set, `resolveTargetVersion`, `supportAt` and `supportRows` (with `other_statements`), the limiting-browser rule for keys and feature-level listings, `featureSupportAt` | all five tools |
 | `baseline-service` | `web-features` — feature map, `by_compat_key` index, feature-level `status.support`, redirect map, groups, snapshots | `get_feature`, `check_baseline`, `search_features`, `compare_support`, `list_reference` |
 | `targets-service` | `browserslist` + `caniuse-lite` — query resolution, the agent↔BCD map, `coverage()`, per-agent `usage_global`, the excluded-usage computation | `compare_support`, `check_baseline`, `list_reference` |
-| `search-service` | the 20,953-row in-memory index built from the three above | `search_features`, and resolver step 6 |
+| `search-service` | the in-memory search index built from the three above | `search_features`, and resolver step 6 |
 | `data-version-service` | the four package versions (see *Reading dependency versions at runtime*) | all five tools |
 
 The shared feature resolver (Core Mechanics §1) lives beside `baseline-service` in its own module, `src/services/baseline/feature-resolver.ts`, rather than as a method on the `BaselineService` class: it imports the BCD, baseline, and search services, and nothing imports it back, which keeps `baseline-service` and `search-service` from importing each other — Biome's `noImportCycles` (error-level) forbids that cycle, which resolving through search from inside `baseline-service` would otherwise create.
@@ -856,11 +853,11 @@ No auth scopes. Every tool is read-only over bundled public data with no tenant-
 
 `THIRD_PARTY_NOTICES.md` lives at the repo root and is added to `package.json` `files[]` so it ships in the npm tarball, the Docker image, and the `.mcpb`.
 
-The per-response attribution string, used verbatim wherever a usage percentage appears:
+The global attribution string is shared by every tool that reports global usage. Regional comparisons credit the same source and describe the selected audience:
 
 > `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.6% of global traffic; the remainder is untracked and unknown.`
 
-The figure is `CANIUSE_TRACKED_PERCENT`: `usage_global` summed once across every agent of the bundled caniuse-lite, to one decimal. A test checks it against the bundled data and verifies that the documents quote the attribution verbatim.
+The global figure is `CANIUSE_TRACKED_PERCENT`: `usage_global` summed once across every agent of the bundled caniuse-lite, to one decimal. A test checks it against the bundled data and verifies that the documents quote the attribution verbatim.
 
 It rides `enrichment.attribution`, which reaches both `structuredContent` and `content[]` without a `format()` entry. Tools that never emit a usage figure (`get_feature`, `search_features`) do not populate it.
 
@@ -868,7 +865,7 @@ It rides `enrichment.attribution`, which reaches both `structuredContent` and `c
 
 Draft `instructions` for `createApp()`:
 
-> Browser support and Baseline status for web platform features, served from bundled MDN browser-compat-data, web-features, and caniuse data — offline, no API key, no rate limit. Start at browsercompat_search_features when the feature key is unknown; browsercompat_get_feature returns the per-feature record and browsercompat_check_baseline answers ship-or-not across up to 20 features at once. Feature inputs accept a BCD key (css.selectors.has) or a web-features id (has); resolved_as identifies successful matches, and unresolved features come back as found: false rather than errors. A web-features id that spans several BCD keys, such as grid, is answered from web-features’ own release per Baseline core browser for the feature as a whole, with its compat_keys for a key-level follow-up. browsercompat_compare_support requires an explicit browserslist query and evaluates all of it on every call: verdicts, coverage, and totals describe the whole query, while the target rows cover target_limit query targets per call (10 by default, up to 1000) — pass nextOffset as target_offset for the next page. A feature clears only when every target in the query was evaluated and supports it; a target with no compatibility data is counted as unchecked and makes the verdict inconclusive, so a pass is never claimed for a browser that was not evaluated. browsercompat_list_reference enumerates the namespaces, browser ids, browserslist agents, Baseline states, groups, and snapshots the other tools expect. Every response echoes data_version; the data is a package snapshot, so a feature that shipped in the last few weeks may lag.
+> Browser support and Baseline status for web platform features, served from bundled MDN browser-compat-data, web-features, and caniuse data — offline, no API key, no rate limit. Start at browsercompat_search_features when the feature key is unknown; browsercompat_get_feature returns the per-feature record and browsercompat_check_baseline answers ship-or-not across up to 20 features at once. Feature inputs accept a BCD key (css.selectors.has) or a web-features id (has); resolved_as identifies successful matches, and unresolved features come back as found: false rather than errors. A web-features id that spans several BCD keys, such as grid, is answered from web-features’ own release per Baseline core browser for the feature as a whole, with its compat_keys for a key-level follow-up. browsercompat_compare_support requires an explicit browserslist query and evaluates all of it on every call: verdicts, coverage, and totals describe the whole query, while the target rows cover target_limit query targets per call (10 by default, up to 1000) — pass nextOffset as target_offset for the next page. A feature clears only when every target in the query was evaluated and supports it; a known failure yields fails even when another target is unchecked. With unchecked targets and no known failure, a compared feature is inconclusive. browsercompat_list_reference enumerates the namespaces, browser ids, browserslist agents, Baseline states, groups, and snapshots the other tools expect. Every response echoes data_version; the data is a package snapshot, so a feature that shipped in the last few weeks may lag.
 
 ## Implementation Order
 
@@ -1018,16 +1015,16 @@ Each step is independently testable. Steps 3 and 4 are the load-bearing ones; ev
 ## Known Limitations
 
 - **Staleness is the operating risk.** Baseline dates move — `:has()` crossed to widely available on 2026-06-19 — and a pinned dependency returns a stale ship/no-ship verdict on precisely the newest features. Two mitigations: `data_version` on every response, and a dependency bump at least monthly tracking BCD releases.
-- **23.8% of BCD keys have no Baseline mapping.** 4,986 leaves report `not_mapped`. Filtering search by any Baseline value excludes all of them, which the zero-hit notice says explicitly.
-- **Untracked traffic is unknown.** Usage figures retain caniuse `usage_global` percentage points of global traffic. They are never normalized to the tracked subset; the attribution derives the tracked share from the bundled data.
+- **A BCD key can lack a Baseline mapping.** The `not_mapped` filter selects those keys. Other Baseline filters exclude them.
+- **Untracked traffic is unknown.** Coverage uses percentage points of the selected audience. Omitting `usage_region` selects the global audience.
 - **Seven browserslist agents have no compatibility data** — `op_mini`, `bb`, `and_uc`, `and_qq`, `baidu`, `kaios`, `ie_mob`, together 0.6718% of global traffic. They always land in `unchecked_targets`; the server reports the gap rather than guessing.
 - **`defaults` never returns `clears`.** Four of those agents are in it, and a query with any unevaluated target is `inconclusive` at best (D51). The per-feature totals say how much of the query was evaluated; a query restricted to browsers with compatibility data can clear.
-- **A batch result carries 10 compat keys, not all of them.** `check_baseline` and `compare_support` return the first 10 of a multi-key id's `compat_keys` with `compat_keys_total` (D55); the rest take a `browsercompat_get_feature` call with the id, paged 100 at a time. Those ten keys still repeat on every `target_offset` page, and on a broad query of feature-level results they help make the largest pages the server returns: the 20 ids owning the most keys against `since 2000` reach 38,945 bytes of text and 86,142 serialized on their last page, the measurements the 48,000- and 107,000-byte contract ceilings sit a quarter above.
+- **Batch results carry up to ten compat keys.** `check_baseline` and `compare_support` give `compat_keys_total` alongside the first ten keys. Use `browsercompat_get_feature` with the feature id to retrieve all keys in pages of 100 (D55).
 - **A failing row names one statement.** When two statements tie as the cleanest for a target, the `compare_support` row carries the first BCD lists (D57). `get_feature` lists every statement, but judges its rows at each browser's newest release, so the statement behind an older target's verdict is found among that browser's row and `other_statements` rather than marked there.
 - **Feature-level answers cover the core browsers only, and only the feature as a whole.** A multi-key id is answered from web-features' `status.support` (D53), which lists releases for the seven Baseline core browsers alone: in `compare_support` every other mapped browser is unchecked as `no_feature_level_data`, so `grid` on `defaults` evaluates 25 of 36 targets, and a mixed call's intersection loses those targets too (`css.selectors.has` + `grid`: 31 → 25 evaluated). The listing is web-features' answer for the feature, not for each key, and a key can differ from it either way — `a` lists Chrome 1 though `html.elements.a.href.href_sms` is unsupported there; `anchor-positioning` lists no Chrome release though Chrome supports 323 of its 325 keys. A caller who needs a non-core browser or one key's behavior re-calls with a key from `compat_keys`.
 - **A `≤` release is an upper bound, not a release date.** `limiting_browser` flags it with `version_is_upper_bound`, and ordering by that release's date can rank a `≤` browser later than its real support date; a target before a `≤` bound is never judged.
 - **20 web-features entries have no BCD keys** and return `no_compat_data` — Baseline state is available for them, per-browser support is not.
 - **`webextensions` leaves carry no `status`.** All 2,091 of them render "not recorded" for deprecated/experimental/standard-track rather than a fabricated `false`.
-- **caniuse and BCD version spaces diverge per browser.** Exact for Chrome, Edge, Firefox, and IE; 26 of 54 tokens for `ios_saf`; 10 of 27 for `samsung`. The normalization plus nearest-at-or-below rule closes the gap, and `safari TP` remains unresolvable by design.
+- **caniuse and BCD version spaces diverge.** Numeric endpoints within the recorded range can resolve to an earlier release. An endpoint newer than the newest numeric record, or an unresolvable token such as `safari TP`, stays unchecked.
 - **No live MDN prose.** The server returns `mdn_url` and `spec_url`; fetching the page is a browser or fetch server's job.
 - **Deferred option, not v1:** if the ~130 MB resident footprint becomes a hosting constraint, the mitigation is a build-time trimmed BCD index (drop `source_file`, split the runtime browsers into a lazily loaded second file). Not built — D1 holds until the footprint is actually a problem.

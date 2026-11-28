@@ -345,6 +345,19 @@ export class BcdService {
    * the token predates every release.
    */
   resolveTargetVersion(browserId: string, token: string): VersionResolution {
+    return this.resolveVersion(browserId, token, false);
+  }
+
+  /** Map a query target endpoint, leaving versions above the numeric BCD catalog unchecked. */
+  resolveQueryTargetVersion(browserId: string, token: string): VersionResolution {
+    return this.resolveVersion(browserId, token, true);
+  }
+
+  private resolveVersion(
+    browserId: string,
+    token: string,
+    requireRecordedCeiling: boolean,
+  ): VersionResolution {
     const releases = this.releasesByBrowser.get(browserId);
     const versionIndex = this.indexByVersion.get(browserId);
     if (!releases || !versionIndex || releases.length === 0) {
@@ -372,14 +385,22 @@ export class BcdService {
 
     const target = versionTuple(candidate);
     let best: ReleaseEntry | undefined;
+    let aboveRecordedCeiling = requireRecordedCeiling;
     for (const release of releases) {
-      if (compareTuples(release.tuple, target) > 0) continue;
+      const comparisonToTarget = compareTuples(release.tuple, target);
+      if (aboveRecordedCeiling && comparisonToTarget >= 0 && release.tuple.every(Number.isFinite)) {
+        aboveRecordedCeiling = false;
+      }
+      if (comparisonToTarget > 0) continue;
       if (!best) {
         best = release;
         continue;
       }
       const comparison = compareTuples(release.tuple, best.tuple);
       if (comparison > 0 || (comparison === 0 && release.index > best.index)) best = release;
+    }
+    if (aboveRecordedCeiling) {
+      return { resolved: false, reason: 'unknown_version' };
     }
     if (!best) return { resolved: true, index: -1, version: null };
     return { resolved: true, index: best.index, version: best.version };

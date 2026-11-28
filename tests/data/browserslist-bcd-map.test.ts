@@ -12,14 +12,13 @@ import {
 } from '@/data/browserslist-bcd-map.js';
 
 describe('BROWSERSLIST_BCD_MAP', () => {
-  it('declares all 19 real caniuse agents, mapped or null (D24)', () => {
+  it('declares every caniuse agent plus the Node.js runtime target (D24)', () => {
     const realAgents = Object.keys(browserslist.data);
     expect(realAgents).toHaveLength(19);
     for (const agent of realAgents) {
       expect(Object.hasOwn(BROWSERSLIST_BCD_MAP, agent)).toBe(true);
     }
-    // The map declares nothing beyond the real agent set either.
-    expect(Object.keys(BROWSERSLIST_BCD_MAP).sort()).toEqual(realAgents.sort());
+    expect(Object.keys(BROWSERSLIST_BCD_MAP).sort()).toEqual([...realAgents, 'node'].sort());
   });
 
   it('maps the 12 documented agents to their BCD browser id', () => {
@@ -56,6 +55,7 @@ describe('bcdBrowserForAgent', () => {
   it('resolves a mapped agent to its BCD browser id', () => {
     expect(bcdBrowserForAgent('chrome')).toBe('chrome');
     expect(bcdBrowserForAgent('and_chr')).toBe('chrome_android');
+    expect(bcdBrowserForAgent('node')).toBe('nodejs');
   });
 
   it('returns null for an agent explicitly mapped to null', () => {

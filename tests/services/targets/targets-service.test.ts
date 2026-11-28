@@ -50,9 +50,10 @@ describe('CANIUSE_ATTRIBUTION', () => {
 });
 
 describe('TargetsService#agentIds / agentUsageTotal', () => {
-  it('lists 19 agents, matching the browserslist-bcd-map agent set', async () => {
+  it('lists the bundled caniuse agents and Node.js with no usage share', async () => {
     const targets = await getTargetsService();
-    expect(targets.agentIds()).toHaveLength(19);
+    expect(targets.agentIds().sort()).toEqual([...Object.keys(browserslist.data), 'node'].sort());
+    expect(targets.agentUsageTotal('node')).toBe(0);
   });
 
   it('reports per-agent usage totals matching the bundled snapshot', async () => {
@@ -174,6 +175,54 @@ describe('TargetsService#coverage', () => {
 });
 
 describe('TargetsService#resolveTargets', () => {
+  it('leaves numeric tokens and either grouped endpoint outside the recorded range unchecked', async () => {
+    const targets = await getTargetsService();
+    const { resolved, unchecked } = await targets.resolveTargets([
+      'samsung 999',
+      'samsung 20-999',
+      'samsung 999-1000',
+    ]);
+    expect(resolved).toEqual([]);
+    expect(
+      unchecked.map(({ agent, version_token, reason }) => [agent, version_token, reason]),
+    ).toEqual([
+      ['samsung', '999', 'unknown_version'],
+      ['samsung', '20-999', 'unknown_version'],
+      ['samsung', '999-1000', 'unknown_version'],
+    ]);
+  });
+
+  it('keeps recorded planned releases and distinguishes multi-digit Node patches', async () => {
+    const targets = await getTargetsService();
+    const tokens = ['chrome 161', 'chrome 160.1', 'node 24.10.1', 'node 26.5.0.0', 'node 26.13.0'];
+    const { resolved, unchecked } = await targets.resolveTargets(tokens);
+    expect(
+      resolved.map(({ agent, version_token, bcd_version }) => [agent, version_token, bcd_version]),
+    ).toEqual([
+      ['chrome', '161', '161'],
+      ['chrome', '160.1', '160'],
+      ['node', '24.10.1', '24.10.0'],
+      ['node', '26.5.0.0', '26.5.0'],
+    ]);
+    expect(unchecked).toEqual([
+      { agent: 'node', version_token: '26.13.0', reason: 'unknown_version', usage_percent: 0 },
+    ]);
+  });
+
+  it('keeps grouped and gapped in-range iOS Safari releases', async () => {
+    const targets = await getTargetsService();
+    const { resolved, unchecked } = await targets.resolveTargets([
+      'ios_saf 15.0-15.1',
+      'ios_saf 13.3',
+    ]);
+    expect(unchecked).toEqual([]);
+    expect(
+      resolved.map(({ version_token, span }) => [version_token, span.map((r) => r.version)]),
+    ).toEqual([
+      ['15.0-15.1', ['15', '15.1']],
+      ['13.3', ['13']],
+    ]);
+  });
   it('splits tokens into resolved, no_bcd_browser, and unknown_version buckets', async () => {
     const targets = await getTargetsService();
     const { resolved, unchecked } = await targets.resolveTargets([
@@ -225,7 +274,7 @@ describe('TargetsService#resolveTargets', () => {
     expect(unchecked[0]).toMatchObject({ agent: 'op_mini', version_token: '' });
   });
 
-  /** Release ordinals of BCD 8.1.8, as `version@index`. */
+  /** Release ordinals of BCD 8.1.11, as `version@index`. */
   it.each([
     { token: 'ios_saf 15.0-15.1', browser: 'safari_ios', span: '15@22 15.1@23' },
     { token: 'samsung 5.0-5.4', browser: 'samsunginternet_android', span: '5.0@9 5.2@10 5.4@11' },
@@ -353,7 +402,7 @@ describe('TargetsService#excludedUsage', () => {
     });
   });
 
-  it('bundled user-select-none: every excluded point is prefix-required Safari and iOS Safari (caniuse-lite 1.0.30001823)', async () => {
+  it('bundled user-select-none: every excluded point is prefix-required Safari and iOS Safari (caniuse-lite 1.0.30001828)', async () => {
     const targets = await getTargetsService();
     expect(targets.excludedUsage(['user-select-none'])).toEqual({
       excludedPercent: 16.3334,

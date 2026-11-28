@@ -80,7 +80,7 @@ describe('resolveFeature step 6 — grouping the top tier by entity (synthetic i
       resolved_as: { bcd_key: null, baseline_id: 'container-queries', resolved_via: 'search' },
     });
     if (!result.found) throw new Error('unreachable');
-    expect(result.compat_keys).toHaveLength(12);
+    expect(result.compat_keys).toHaveLength(13);
   });
 
   it('rows from two different features in the top tier are a miss', async () => {

@@ -15,11 +15,11 @@ describe('getDataVersion', () => {
   it('resolves every bundled dataset version, matching the installed packages', async () => {
     const version = await getDataVersion();
     expect(version).toEqual({
-      bcd: '8.1.8',
-      bcd_generated: '2026-11-02T14:19:59.386Z',
-      web_features: '3.45.0',
-      caniuse_lite: '1.0.30001823',
-      browserslist: '4.29.5',
+      bcd: '8.1.11',
+      bcd_generated: '2026-11-26T11:56:15.615Z',
+      web_features: '3.48.0',
+      caniuse_lite: '1.0.30001828',
+      browserslist: '4.29.6',
     });
   });
 

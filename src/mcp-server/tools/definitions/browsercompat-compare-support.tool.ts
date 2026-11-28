@@ -19,7 +19,11 @@ import {
   getDataVersion,
   renderDataVersion,
 } from '@/services/data-version/data-version-service.js';
-import { CANIUSE_ATTRIBUTION, getTargetsService } from '@/services/targets/targets-service.js';
+import {
+  CANIUSE_ATTRIBUTION,
+  getTargetsService,
+  usageAudience,
+} from '@/services/targets/targets-service.js';
 import type { ResolvedTarget, SpannedRelease, UncheckedTarget } from '@/services/targets/types.js';
 import { markdownText } from '@/utils/markdown-text.js';
 import {
@@ -54,6 +58,10 @@ const FailingVerdictSchema = z
 
 type FailingVerdict = z.infer<typeof FailingVerdictSchema>;
 
+const TargetUsageSchema = z
+  .number()
+  .describe('Percentage points of traffic this target covers, globally or in usage_region.');
+
 const FailingTargetSchema = z.object({
   agent: z.string().describe('browserslist agent id the target came from.'),
   version_token: z.string().describe('Version token browserslist produced for that agent.'),
@@ -65,6 +73,7 @@ const FailingTargetSchema = z.object({
       'browser-compat-data release the failure was found at: the release the token maps to, or for a grouped token such as ios_saf 15.0-15.1 the oldest failing release it spans. null when that release predates them all.',
     ),
   verdict: FailingVerdictSchema,
+  usage_percent: TargetUsageSchema,
   ...STATEMENT_FIELDS,
 });
 
@@ -76,6 +85,11 @@ const FailingRangeSchema = z.object({
     .describe('Version token of the run’s last, oldest target; equals newest for a run of one.'),
   count: z.number().int().describe('Query targets in the run.'),
   verdict: FailingVerdictSchema,
+  usage_percent: z
+    .number()
+    .describe(
+      'Percentage points of traffic the targets in this run cover, globally or in usage_region.',
+    ),
 });
 
 const ResolvedTargetSchema = z.object({
@@ -113,7 +127,7 @@ const UncheckedTargetSchema = z.object({
     .describe(
       'no_bcd_browser when the agent has no browser-compat-data counterpart, unknown_version when the token maps to no release, no_bcd_data when a compared key’s data does not establish support either way for the target — the key records nothing for that browser, or the target sits before a ≤ bound — no_feature_level_data when a feature judged on web-features’ feature-level support has no answer for the target — a browser outside the Baseline core set, or a release before a ≤ bound — so call again with one of its compat_keys for a key-level answer, no_comparable_feature when every entry in features was a miss or ambiguous so nothing was compared. In the top-level list a target unchecked by several compared features takes the reason of the first of them.',
     ),
-  usage_percent: z.number().describe('Percentage points of global traffic this target covers.'),
+  usage_percent: TargetUsageSchema,
 });
 
 const ResultSchema = z.object({
@@ -143,8 +157,12 @@ const ResultSchema = z.object({
     .number()
     .int()
     .optional()
+    .describe('Failing targets across the whole query. Present when the feature was compared.'),
+  failing_coverage_percent: z
+    .number()
+    .optional()
     .describe(
-      'Failing targets across the whole query. Present when the feature was compared, as are the six fields after it.',
+      'Percentage points of traffic the failing targets cover across the whole query, globally or in usage_region. Present when the feature was compared, including 0 when none failed.',
     ),
   failing_ranges: z
     .array(FailingRangeSchema.describe('A run of consecutive failing query targets.'))
@@ -160,7 +178,9 @@ const ResultSchema = z.object({
   evaluated_coverage_percent: z
     .number()
     .optional()
-    .describe('Percentage points of global traffic the targets evaluated for this feature cover.'),
+    .describe(
+      'Percentage points of traffic the evaluated targets cover, globally or in usage_region.',
+    ),
   unchecked_total: z
     .number()
     .int()
@@ -172,7 +192,7 @@ const ResultSchema = z.object({
     .number()
     .optional()
     .describe(
-      'Percentage points of global traffic the targets not evaluated for this feature cover.',
+      'Percentage points of traffic the targets not evaluated for this feature cover, globally or in usage_region.',
     ),
   unchecked_targets: z
     .array(UncheckedTargetSchema.describe('A target this feature was not evaluated against.'))
@@ -194,15 +214,16 @@ const ResultSchema = z.object({
   guidance: z.string().optional().describe('What to do next on a miss or an ambiguous verdict.'),
 });
 
-type FailingTarget = z.infer<typeof FailingTargetSchema>;
-type FailingRange = z.infer<typeof FailingRangeSchema>;
+type FailingTarget = Omit<z.infer<typeof FailingTargetSchema>, 'usage_percent'>;
+type FailingRange = Omit<z.infer<typeof FailingRangeSchema>, 'usage_percent'>;
 
 /** One feature's evaluation against every query target, in query order. */
 interface Comparison {
   evaluatedCoverage: number;
   evaluatedTotal: number;
   failing: FailingTarget[];
-  ranges: FailingRange[];
+  failingCoverage: number;
+  ranges: z.infer<typeof FailingRangeSchema>[];
   unchecked: UncheckedTarget[];
   uncheckedCoverage: number;
 }
@@ -248,7 +269,7 @@ const tokenOf = (target: { agent: string; version_token: string }) =>
 
 export const browsercompatCompareSupport = tool('browsercompat_compare_support', {
   description:
-    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the count of failing targets, those targets grouped into runs of consecutive query targets per browser in failing_ranges, and its own evaluated and unevaluated target counts with the percentage points of global traffic each covers. The target rows behind those numbers — which release each target maps to, which targets were not evaluated and why, and the failing and unevaluated targets of each feature, a failing row carrying the prefix, alternative name, or flag behind its verdict — cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and the verdicts, coverage, and totals stay identical on every page. A target counts as evaluated only where compatibility data was read for it, so a feature clears only when every target in the query was evaluated and supports it, and is inconclusive otherwise — a query that includes a browser with no compatibility data, as "defaults" does, never clears. A BCD key is judged on its own per-browser support. A web-features id spanning several keys, such as grid, is judged on the release web-features lists for the feature as a whole in each Baseline core browser, as support_source says; its other browsers are not evaluated.',
+    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the failing targets grouped into runs in failing_ranges, and counts and traffic coverage for evaluated, unchecked, and failing targets. Coverage is global unless usage_region selects a bundled region. The target rows behind those numbers cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and verdicts, coverage, and totals stay identical on every page. Failing rows include the prefix, alternative name, or flag behind the verdict when applicable. A feature clears only when every target was evaluated and supports it. A query with unchecked targets and no failure is inconclusive. A BCD key is judged on its own per-browser or runtime support. A web-features id spanning several keys, such as grid, is judged on feature-level support in Baseline core browsers; other targets are unchecked.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -265,6 +286,12 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       .max(500)
       .describe(
         'A self-contained browserslist query, for example "defaults" or "> 0.5%, last 2 versions", 1 to 500 characters. Config packages and custom configuration are unsupported; local config discovery is disabled.',
+      ),
+    usage_region: z
+      .string()
+      .optional()
+      .describe(
+        'Audience for all usage and coverage figures, independent of target selection. Use a bundled country code such as CN or an alt-xx code such as alt-as. The default is global traffic.',
       ),
     resolve: z
       .boolean()
@@ -293,6 +320,10 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
 
   output: z.object({
     query_echo: z.string().describe('The targets query as the server parsed it.'),
+    usage_region: z
+      .string()
+      .optional()
+      .describe('Normalized audience code when requested. When omitted, usage figures are global.'),
     comparable_features: z
       .number()
       .int()
@@ -326,12 +357,12 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
     target_coverage_percent: z
       .number()
       .describe(
-        'Percentage points of global traffic covered by the targets evaluated for every compared feature; 0 when no feature was comparable.',
+        'Percentage points of traffic covered by the targets evaluated for every compared feature, globally or in usage_region; 0 when no feature was comparable.',
       ),
     unchecked_coverage_percent: z
       .number()
       .describe(
-        'Percentage points of global traffic covered by the targets counted in unchecked_targets_total.',
+        'Percentage points of traffic covered by the targets counted in unchecked_targets_total, globally or in usage_region.',
       ),
     results: z
       .array(ResultSchema.describe('One result per evaluated entry, in input order.'))
@@ -370,7 +401,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       .string()
       .optional()
       .describe(
-        'How many of the query targets were not evaluated for every compared feature, the agents they belong to, and their combined usage share.',
+        'How many of the query targets were not evaluated for every compared feature, the agents they belong to, and the audience percentage points they cover.',
       ),
     offsetNotice: z
       .string()
@@ -396,7 +427,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       code: JsonRpcErrorCode.ValidationError,
       when: 'browserslist rejected the targets query, or it requires config packages or custom configuration.',
       recovery:
-        'Use a self-contained query without config packages or custom configuration — call browsercompat_list_reference with topic browserslist_agents for the 19 valid agent ids. A negation-only query needs a base, e.g. "defaults, not dead" rather than "not dead".',
+        'Use a self-contained query without config packages or custom configuration — call browsercompat_list_reference with topic browserslist_agents for valid agent ids. A negation-only query needs a base, e.g. "defaults, not dead" rather than "not dead".',
       thrownBy: 'service',
     },
     {
@@ -404,7 +435,15 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       code: JsonRpcErrorCode.ValidationError,
       when: 'The query matched no browser versions at all, or only agents with no browser-compat-data counterpart. A mapped agent whose version token does not resolve is reported in unchecked_targets instead.',
       recovery:
-        'Widen the targets query so it selects at least one browser that has compatibility data — call browsercompat_list_reference with topic browserslist_agents to see which of the 19 agents do.',
+        'Widen the targets query so it selects at least one agent with compatibility data — call browsercompat_list_reference with topic browserslist_agents to see which agents do.',
+    },
+    {
+      reason: 'unknown_region',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'usage_region is malformed or has no bundled caniuse usage data.',
+      recovery:
+        'Use a bundled country code such as CN or an alt-xx code such as alt-as, or omit usage_region for global traffic.',
+      thrownBy: 'service',
     },
     {
       reason: 'invalid_feature_input',
@@ -417,7 +456,6 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
 
   async handler(input, ctx) {
     const dataVersion = await getDataVersion();
-    ctx.enrich({ data_version: dataVersion, attribution: CANIUSE_ATTRIBUTION });
 
     if (input.features.some((entry) => entry.trim().length === 0)) {
       throw ctx.fail(
@@ -433,8 +471,18 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       getTargetsService(),
     ]);
 
+    const regionalUsage =
+      input.usage_region === undefined ? undefined : targets.regionalUsage(input.usage_region);
+    const usageRegion = regionalUsage?.region;
+    const audience = usageAudience(usageRegion);
+    const coverage = (tokens: string[]) => targets.coverage(tokens, usageRegion);
+    ctx.enrich({
+      data_version: dataVersion,
+      attribution: regionalUsage?.attribution ?? CANIUSE_ATTRIBUTION,
+    });
+
     const tokens = targets.queryTokens(input.targets);
-    const { resolved, unchecked: unmapped } = await targets.resolveTargets(tokens);
+    const { resolved, unchecked: unmapped } = await targets.resolveTargets(tokens, usageRegion);
     /**
      * Only a query with nothing left to evaluate is an error. A mapped agent
      * whose version token does not resolve carries a per-token reason of its
@@ -464,24 +512,25 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       onPage.has(tokenOf(target));
 
     const usage = new Map<string, number>();
+    /** Reuse singleton coverage for rows shared by several features. */
+    const usagePercent = (token: string): number => {
+      let usagePercent = usage.get(token);
+      if (usagePercent === undefined) {
+        usagePercent = coverage([token]);
+        usage.set(token, usagePercent);
+      }
+      return usagePercent;
+    };
     /** A mapped target a comparison could not evaluate, reported the way an unmapped one is. */
     const uncheckedRow = (
       target: { agent: string; version_token: string },
       reason: 'no_bcd_data' | 'no_feature_level_data' | 'no_comparable_feature',
-    ): UncheckedTarget => {
-      const token = tokenOf(target);
-      let usagePercent = usage.get(token);
-      if (usagePercent === undefined) {
-        usagePercent = targets.coverage([token]);
-        usage.set(token, usagePercent);
-      }
-      return {
-        agent: target.agent,
-        version_token: target.version_token,
-        reason,
-        usage_percent: usagePercent,
-      };
-    };
+    ): UncheckedTarget => ({
+      agent: target.agent,
+      version_token: target.version_token,
+      reason,
+      usage_percent: usagePercent(tokenOf(target)),
+    });
 
     /**
      * Judge every query target with one support source, at every release the
@@ -499,6 +548,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       const ranges: FailingRange[] = [];
       const notEvaluated: UncheckedTarget[] = [];
       const evaluatedTokens: string[] = [];
+      const failingTokens: string[] = [];
       let run: FailingRange | undefined;
       for (const target of queryTargets) {
         if ('reason' in target) {
@@ -512,12 +562,14 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
           run = undefined;
           continue;
         }
-        evaluatedTokens.push(tokenOf(target));
+        const token = tokenOf(target);
+        evaluatedTokens.push(token);
         if (judgement.verdict === 'supported') {
           run = undefined;
           continue;
         }
         const { verdict, statement, release } = judgement;
+        failingTokens.push(token);
         failing.push({
           agent: target.agent,
           version_token: target.version_token,
@@ -540,13 +592,20 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
           ranges.push(run);
         }
       }
+      let start = 0;
       return {
         failing,
-        ranges,
+        failingCoverage: coverage(failingTokens),
+        ranges: ranges.map((range) => {
+          const end = start + range.count;
+          const usage_percent = coverage(failingTokens.slice(start, end));
+          start = end;
+          return { ...range, usage_percent };
+        }),
         unchecked: notEvaluated,
         evaluatedTotal: evaluatedTokens.length,
-        evaluatedCoverage: targets.coverage(evaluatedTokens),
-        uncheckedCoverage: targets.coverage(notEvaluated.map(tokenOf)),
+        evaluatedCoverage: coverage(evaluatedTokens),
+        uncheckedCoverage: coverage(notEvaluated.map(tokenOf)),
       };
     };
 
@@ -651,8 +710,12 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
             : comparison.unchecked.length > 0
               ? 'inconclusive'
               : 'clears',
-        failing_targets: comparison.failing.filter(isOnPage),
+        failing_targets: comparison.failing.filter(isOnPage).map((row) => ({
+          ...row,
+          usage_percent: usagePercent(tokenOf(row)),
+        })),
         failing_total: comparison.failing.length,
+        failing_coverage_percent: comparison.failingCoverage,
         failing_ranges: comparison.ranges,
         evaluated_total: comparison.evaluatedTotal,
         evaluated_coverage_percent: comparison.evaluatedCoverage,
@@ -690,7 +753,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
     });
     const uncheckedTokens = new Set(uncheckedTargets.map(tokenOf));
     const evaluatedTokens = tokens.filter((token) => !uncheckedTokens.has(token));
-    const uncheckedCoverage = targets.coverage([...uncheckedTokens]);
+    const uncheckedCoverage = coverage([...uncheckedTokens]);
 
     const shown = onPage.size;
     const nextOffset = input.target_offset + shown;
@@ -704,12 +767,12 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
     }
     if (comparableFeatures === 0) {
       ctx.enrich({
-        uncheckedNotice: `No feature was comparable, so none of the ${tokens.length} target versions was evaluated (${uncheckedCoverage}% of global traffic). Resolve the miss and ambiguous entries and call again.`,
+        uncheckedNotice: `No feature was comparable, so none of the ${tokens.length} target versions was evaluated (${uncheckedCoverage}% of ${audience}). Resolve the miss and ambiguous entries and call again.`,
       });
     } else if (uncheckedTargets.length > 0) {
       const agents = [...new Set(uncheckedTargets.map((target) => target.agent))].join(', ');
       ctx.enrich({
-        uncheckedNotice: `${uncheckedTargets.length} of ${tokens.length} target versions were not evaluated for every compared feature (${agents}), together ${uncheckedCoverage}% of global traffic. No feature is reported as clearing them.`,
+        uncheckedNotice: `${uncheckedTargets.length} of ${tokens.length} target versions were not evaluated for every compared feature (${agents}), together ${uncheckedCoverage}% of ${audience}. These targets prevent an all-clear result.`,
       });
     }
 
@@ -725,6 +788,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
 
     return {
       query_echo: input.targets.trim(),
+      ...(usageRegion === undefined ? {} : { usage_region: usageRegion }),
       comparable_features: comparableFeatures,
       targets_resolved: resolved.filter(isOnPage).map(({ span: _span, ...target }) => ({
         ...target,
@@ -734,7 +798,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       evaluated_targets_total: evaluatedTokens.length,
       unchecked_targets: uncheckedTargets.filter(isOnPage),
       unchecked_targets_total: uncheckedTargets.length,
-      target_coverage_percent: targets.coverage(evaluatedTokens),
+      target_coverage_percent: coverage(evaluatedTokens),
       unchecked_coverage_percent: uncheckedCoverage,
       results,
       ...(omitted.length === 0 ? {} : { omitted_features: omitted }),
@@ -743,6 +807,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
   },
 
   format: (result) => {
+    const audience = usageAudience(result.usage_region);
     const clearing = result.results.filter((item) => item.verdict === 'clears').length;
     const queryTotal = result.evaluated_targets_total + result.unchecked_targets_total;
     const lines = [
@@ -750,7 +815,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       ...(result.comparable_features === 0
         ? ['No feature was comparable, so no target version was evaluated.']
         : []),
-      `Evaluated for every compared feature: ${result.evaluated_targets_total} of ${queryTotal} target versions (${result.target_coverage_percent}% of global traffic) · not evaluated: ${result.unchecked_targets_total} (${result.unchecked_coverage_percent}%)`,
+      `Evaluated for every compared feature: ${result.evaluated_targets_total} of ${queryTotal} target versions (${result.target_coverage_percent}% of ${audience}) · not evaluated: ${result.unchecked_targets_total} (${result.unchecked_coverage_percent}%)`,
       `Compared ${result.comparable_features} of ${result.results.length} features · ${result.targets_resolved_total} of ${queryTotal} target versions map to a browser-compat-data release`,
       `**all_clear:** ${result.all_clear}`,
       ...(result.omitted_features ? [formatOmittedFeatures(result.omitted_features)] : []),
@@ -775,14 +840,14 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       }
       if (item.unchecked_targets) {
         lines.push(
-          `  - evaluated on ${item.evaluated_total} of ${queryTotal} target versions (${item.evaluated_coverage_percent}% of global traffic) · failing ${item.failing_total} · not evaluated ${item.unchecked_total} (${item.unchecked_coverage_percent}%)`,
+          `  - evaluated on ${item.evaluated_total} of ${queryTotal} target versions (${item.evaluated_coverage_percent}% of ${audience}) · failing ${item.failing_total} (${item.failing_coverage_percent}%) · not evaluated ${item.unchecked_total} (${item.unchecked_coverage_percent}%)`,
           `  - on this page: ${item.failing_targets.length} of ${item.failing_total} failing, ${item.unchecked_targets.length} of ${item.unchecked_total} not evaluated`,
         );
       }
       if (item.failing_ranges) {
         const runs = item.failing_ranges.map(
           (range) =>
-            `${markdownText(range.agent)} ${markdownText(range.newest)}${range.oldest === range.newest ? '' : ` to ${markdownText(range.oldest)}`}: ${range.count} ${range.verdict}`,
+            `${markdownText(range.agent)} ${markdownText(range.newest)}${range.oldest === range.newest ? '' : ` to ${markdownText(range.oldest)}`}: ${range.count} ${range.verdict} (${range.usage_percent}% usage)`,
         );
         lines.push(
           `  - failing_ranges (whole query): ${runs.length === 0 ? 'none' : runs.join('; ')}`,
@@ -791,7 +856,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       for (const target of item.failing_targets) {
         const statement = formatStatementParts(target);
         lines.push(
-          `  - fails on ${markdownText(target.agent)} ${markdownText(target.version_token)} → ${markdownText(target.bcd_browser)} ${markdownText(target.bcd_version ?? 'older than all releases')} (${target.verdict})${statement.length === 0 ? '' : ` · ${statement.join(' · ')}`}`,
+          `  - fails on ${markdownText(target.agent)} ${markdownText(target.version_token)} → ${markdownText(target.bcd_browser)} ${markdownText(target.bcd_version ?? 'older than all releases')} (${target.verdict})${statement.length === 0 ? '' : ` · ${statement.join(' · ')}`} · ${target.usage_percent}% usage`,
         );
       }
       for (const target of item.unchecked_targets ?? []) {

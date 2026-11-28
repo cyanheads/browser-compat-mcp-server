@@ -12,9 +12,9 @@ import { getBaselineService } from '@/services/baseline/baseline-service.js';
 import { BcdService, getBcdService } from '@/services/bcd/bcd-service.js';
 
 describe('BcdService — real bundled data', () => {
-  it('indexes 20,933 leaves across the 12 documented namespaces', async () => {
+  it('indexes 21,223 leaves across the 12 documented namespaces', async () => {
     const bcd = await getBcdService();
-    expect(bcd.leafCount).toBe(20_933);
+    expect(bcd.leafCount).toBe(21_223);
     expect([...bcd.namespaces]).toEqual([
       'api',
       'css',
@@ -29,9 +29,9 @@ describe('BcdService — real bundled data', () => {
       'webdriver',
       'webextensions',
     ]);
-    expect(bcd.namespaceLeafCount('api')).toBe(10_319);
-    expect(bcd.namespaceLeafCount('css')).toBe(4_303);
-    expect(bcd.namespaceLeafCount('webextensions')).toBe(2_091);
+    expect(bcd.namespaceLeafCount('api')).toBe(10_421);
+    expect(bcd.namespaceLeafCount('css')).toBe(4_454);
+    expect(bcd.namespaceLeafCount('webextensions')).toBe(2_107);
   });
 
   it('derives the reported browser set from type, never a hardcoded list (D8)', async () => {
@@ -149,7 +149,10 @@ describe('BcdService#resolveTargetVersion — verified against the installed BCD
 });
 
 /** A minimal BCD-shaped fixture for testing the version-tuple comparator in isolation. */
-function fixtureData(releases: Record<string, { index: number; status: string }>) {
+function fixtureData(
+  releases: Record<string, { index: number; status: string; release_date?: string }>,
+  versionAdded = '1',
+) {
   return {
     __meta: { version: '0.0.0-fixture', timestamp: '2020-01-01T00:00:00.000Z' },
     browsers: {
@@ -162,13 +165,26 @@ function fixtureData(releases: Record<string, { index: number; status: string }>
     },
     css: {
       properties: {
-        foo: { __compat: { support: { test: { version_added: '1' } } } },
+        foo: { __compat: { support: { test: { version_added: versionAdded } } } },
       },
     },
   };
 }
 
 describe('BcdService#resolveTargetVersion — nearest-at-or-below tie-break (D9)', () => {
+  it('keeps a nonnumeric preview marker from extending the numeric target range', () => {
+    const service = new BcdService(
+      fixtureData({
+        '30': { index: 0, status: 'current' },
+        TP: { index: 1, status: 'beta' },
+      }),
+    );
+    expect(service.resolveQueryTargetVersion('test', '31')).toEqual({
+      resolved: false,
+      reason: 'unknown_version',
+    });
+  });
+
   it('never trusts key order: releases fed out of order still sort by index', () => {
     // Object.keys order is deliberately scrambled — the real safari data does
     // this too (… 17, 18, 26, 27, 1.1, 1.2 …).
@@ -229,6 +245,26 @@ describe('BcdService#resolveTargetVersion — nearest-at-or-below tie-break (D9)
       resolved: false,
       reason: 'unknown_version',
     });
+  });
+
+  it('floors support statement boundaries and release dates above the recorded range', () => {
+    const service = new BcdService(
+      fixtureData(
+        {
+          '1': { index: 0, status: 'retired' },
+          '2': { index: 1, status: 'current', release_date: '2025-01-01' },
+        },
+        '3',
+      ),
+    );
+    const leaf = service.leaf('css.properties.foo')!;
+    expect(service.supportAt(leaf, 'test', 1).verdict).toBe('supported');
+    expect(service.resolveTargetVersion('test', '3')).toEqual({
+      resolved: true,
+      index: 1,
+      version: '2',
+    });
+    expect(service.releaseDate('test', '3')).toBe('2025-01-01');
   });
 });
 
@@ -468,7 +504,7 @@ describe('BcdService#supportRows', () => {
     const bcd = await getBcdService();
     const leaf = bcd.leaf('css.properties.user-select')!;
     expect(leaf.support.safari).toEqual([
-      { version_added: 'preview' },
+      { version_added: '27.3' },
       { version_added: '3', prefix: '-webkit-' },
       { version_added: '2', version_removed: '3', version_last: '2', prefix: '-khtml-' },
     ]);
@@ -480,7 +516,7 @@ describe('BcdService#supportRows', () => {
       version_added: '3',
       prefix: '-webkit-',
       other_statements: [
-        { version_added: 'preview' },
+        { version_added: '27.3' },
         { version_added: '2', version_removed: '3', version_last: '2', prefix: '-khtml-' },
       ],
     });
@@ -679,7 +715,7 @@ describe('BcdService#featureSupportAt — a target judged on web-features status
   });
 
   it('an unlisted core browser is no_feature_support at every release', async () => {
-    expect(await judge('anchor-positioning', 'chrome', '140')).toBe('no_feature_support');
+    expect(await judge('anchor-positioning', 'firefox', '140')).toBe('no_feature_support');
     expect(await judge('display-contents', 'safari_ios', '18.0')).toBe('no_feature_support');
   });
 

@@ -152,7 +152,7 @@ describe('browsercompat_check_baseline — all_widely_available (D30)', () => {
 describe('browsercompat_check_baseline — enrichment', () => {
   it('always echoes data_version and totalCount', async () => {
     const { ctx, result } = await run(['has', 'intersection-observer-v2']);
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.8' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
     expect(getEnrichment(ctx).totalCount).toBe(2);
     expect(result.results).toHaveLength(2);
   });
@@ -192,7 +192,7 @@ describe('browsercompat_check_baseline — limiting_browser for multi-key ids (#
       version: '16',
     });
     expect(grid?.compat_keys).toHaveLength(10);
-    expect(grid?.compat_keys_total).toBe(69);
+    expect(grid?.compat_keys_total).toBe(83);
     // Checked on the raw structuredContent: the output parse would strip an undeclared field.
     expect(result.structuredContent).not.toHaveProperty('results.0.feature_support');
     const text = textOf(result);
@@ -270,7 +270,7 @@ describe('browsercompat_check_baseline — resolve: true', () => {
       baseline: baseline.baselineForFeature('container-queries'),
     });
     expect(containers?.compat_keys).toHaveLength(10);
-    expect(containers?.compat_keys_total).toBe(12);
+    expect(containers?.compat_keys_total).toBe(13);
     expect(containers?.limiting_browser).toEqual({
       browser_id: 'firefox',
       name: 'Firefox',
@@ -363,7 +363,7 @@ const serializedBytes = (result: Awaited<ReturnType<typeof runToolContract>>) =>
   );
 
 describe('browsercompat_check_baseline — compat_keys per result (#25)', () => {
-  it('grid carries its first 10 keys with total 69 and a pointer naming the resolved id; promise carries all 10', async () => {
+  it('grid carries its first 10 keys with total 83 and a pointer naming the resolved id; promise carries all 10', async () => {
     const baseline = await getBaselineService();
     // "Grid" resolves to the id "grid"; the pointer must name the id, not the input.
     const { output, text } = await contract(['Grid', 'promise']);
@@ -372,13 +372,13 @@ describe('browsercompat_check_baseline — compat_keys per result (#25)', () => 
     const promiseKeys = baseline.compatKeys('promise');
     expect(grid?.resolved_as?.baseline_id).toBe('grid');
     expect(grid?.compat_keys).toEqual(gridKeys);
-    expect(grid?.compat_keys_total).toBe(69);
+    expect(grid?.compat_keys_total).toBe(83);
     expect(promiseKeys).toHaveLength(10);
     expect(promise?.compat_keys).toEqual(promiseKeys);
     expect(promise?.compat_keys_total).toBe(10);
     const lines = text.split('\n');
     expect(lines).toContain(
-      `**compat_keys:** 10 of 69: ${gridKeys.join(', ')} — call browsercompat_get_feature with grid for all 69`,
+      `**compat_keys:** 10 of 83: ${gridKeys.join(', ')} — call browsercompat_get_feature with grid for all 83`,
     );
     expect(lines).toContain(`**compat_keys:** 10 of 10: ${promiseKeys.join(', ')}`);
   });
@@ -404,7 +404,7 @@ describe('browsercompat_check_baseline — compat_keys per result (#25)', () => 
 });
 
 describe('browsercompat_check_baseline — usage counts only default, unprefixed, enabled support (#39)', () => {
-  // Figures measured on caniuse-lite 1.0.30001823 and web-features 3.45.0.
+  // Figures measured on caniuse-lite 1.0.30001828 and web-features 3.48.0.
   const features = [
     'user-select',
     'backdrop-filter',
