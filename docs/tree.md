@@ -1,6 +1,6 @@
 # browser-compat-mcp-server - Directory Structure
 
-Generated on: 2026-11-28 00:43:36
+Generated on: 2026-12-21 04:43:41
 
 ```text
 browser-compat-mcp-server/
@@ -27,6 +27,7 @@ browser-compat-mcp-server/
 │   ├── 0.1.x/
 │   ├── 0.2.x/
 │   ├── 0.3.x/
+│   ├── 0.4.x/
 │   └── template.md
 ├── docs/
 │   └── design.md
@@ -217,6 +218,7 @@ browser-compat-mcp-server/
 │   │   ├── browsercompat-target-versions.contract.test.ts
 │   │   ├── compat-shapes.test.ts
 │   │   ├── literal-rendering.test.ts
+│   │   ├── resolve-guidance.test.ts
 │   │   ├── support-boundaries.test.ts
 │   │   ├── support-contracts.test.ts
 │   │   └── support-regressions.test.ts
@@ -245,6 +247,7 @@ browser-compat-mcp-server/
 ├── THIRD_PARTY_NOTICES.md
 ├── tsconfig.build.json
 ├── tsconfig.json
+├── tsconfig.scripts.json
 └── vitest.config.ts
 ```
 

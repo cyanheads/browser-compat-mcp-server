@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.4.0](changelog/0.4.x/0.4.0.md) — 2026-12-20 · ⚠️ Breaking
+
+Baseline checks can estimate excluded traffic for a regional audience, and feature misses identify exact matches callers can retry.
+
 ## [0.3.2](changelog/0.3.x/0.3.2.md) — 2026-11-27
 
 Measure failing browser traffic by audience and compare Node.js targets.
