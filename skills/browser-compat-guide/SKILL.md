@@ -4,7 +4,7 @@ description: Assess concrete web code against a project's browser target policy 
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.1"
+  version: "1.2"
 ---
 
 ## Scope
@@ -35,7 +35,7 @@ Read the code to identify the exact API, property value, attribute, or subfeatur
 
 ### Review a change for shipping
 
-Use `browsercompat_check_baseline` for availability and advisories across the identified features, then `browsercompat_compare_support` for the project's targets. Read `failing_coverage_percent` for the traffic a failure affects, then use `failing_ranges` to identify the affected versions. Pass `usage_region` when weighing a regional audience. A regional clause in `targets` selects versions and leaves the default weights global. Inspect target rows and the full feature record only where needed to decide whether the code requires a fallback, a different feature, or a stated browser restriction. A fallback needs its own compatibility assessment; this server does not prove that the application selects it correctly.
+Use `browsercompat_check_baseline` for availability and advisories across the identified features, then `browsercompat_compare_support` for the project's targets. Read `failing_coverage_percent` for the traffic a failure affects, then use `failing_ranges` to identify the affected versions. For a regional audience, pass the same `usage_region` to both calls. Baseline’s `usage_percent_excluded` covers the full tracked audience, while `failing_coverage_percent` counts only failures among the selected targets. Keep unchecked targets and untracked traffic separate. A regional clause in `targets` selects versions and leaves the default weights global. Inspect target rows and the full feature record only where needed to decide whether the code requires a fallback, a different feature, or a stated browser restriction. A fallback needs its own compatibility assessment; this server does not prove that the application selects it correctly.
 
 ### Diagnose a historical browser failure
 

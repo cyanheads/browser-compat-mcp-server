@@ -1,14 +1,14 @@
 # Third-party notices
 
 browser-compat-mcp-server ships four upstream datasets inside the package and answers every
-request from them, with no network call at runtime. This file carries the licenses and
+request from them, without fetching data at runtime. This file carries the licenses and
 attribution those datasets require.
 
 | Dataset | Version range | License | Source |
 |:--------|:--------------|:--------|:-------|
-| `@mdn/browser-compat-data` | ^8.1.11 | CC0-1.0 | https://github.com/mdn/browser-compat-data |
-| `web-features` | ^3.48.0 | Apache-2.0 | https://github.com/web-platform-dx/web-features |
-| `caniuse-lite` | ^1.0.30001828 | CC-BY-4.0 | https://github.com/browserslist/caniuse-lite |
+| `@mdn/browser-compat-data` | ^8.1.14 | CC0-1.0 | https://github.com/mdn/browser-compat-data |
+| `web-features` | ^3.51.0 | Apache-2.0 | https://github.com/web-platform-dx/web-features |
+| `caniuse-lite` | ^1.0.30001835 | CC-BY-4.0 | https://github.com/browserslist/caniuse-lite |
 | `browserslist` | ^4.29.6 | MIT | https://github.com/browserslist/browserslist |
 
 Every tool response echoes the exact version of each dataset it answered from, under
@@ -244,9 +244,9 @@ beyond carrying the license text below and stating this attribution.
 Browser usage and support statistics from the Can I Use project, licensed under the Creative
 Commons Attribution 4.0 International License. CC BY 4.0 requires attribution wherever the
 data is conveyed. Every response with a usage percentage credits Can I Use in its `attribution`
-field. Regional comparisons identify the selected audience. The global attribution reads:
+field. Regional Baseline checks and comparisons identify the audience and its tracked share. The global attribution reads:
 
-> Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.6% of global traffic; the remainder is untracked and unknown.
+> Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.5% of global traffic; the remainder is untracked and unknown.
 
 Full license: https://creativecommons.org/licenses/by/4.0/legalcode
 
