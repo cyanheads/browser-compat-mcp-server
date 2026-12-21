@@ -58,13 +58,13 @@ describe('TargetsService#agentIds / agentUsageTotal', () => {
 
   it('reports per-agent usage totals matching the bundled snapshot', async () => {
     const targets = await getTargetsService();
-    expect(targets.agentUsageTotal('ie')).toBeCloseTo(0.165, 3);
-    expect(targets.agentUsageTotal('edge')).toBeCloseTo(5.0546, 3);
-    expect(targets.agentUsageTotal('firefox')).toBeCloseTo(2.1263, 3);
-    expect(targets.agentUsageTotal('chrome')).toBeCloseTo(24.9624, 3);
-    expect(targets.agentUsageTotal('safari')).toBeCloseTo(2.913, 3);
-    expect(targets.agentUsageTotal('opera')).toBeCloseTo(0.925, 3);
-    expect(targets.agentUsageTotal('ios_saf')).toBeCloseTo(13.2284, 3);
+    expect(targets.agentUsageTotal('ie')).toBeCloseTo(0.1651, 3);
+    expect(targets.agentUsageTotal('edge')).toBeCloseTo(4.7238, 3);
+    expect(targets.agentUsageTotal('firefox')).toBeCloseTo(2.0561, 3);
+    expect(targets.agentUsageTotal('chrome')).toBeCloseTo(24.5268, 3);
+    expect(targets.agentUsageTotal('safari')).toBeCloseTo(2.7877, 3);
+    expect(targets.agentUsageTotal('opera')).toBeCloseTo(0.6679, 3);
+    expect(targets.agentUsageTotal('ios_saf')).toBeCloseTo(13.2611, 3);
   });
 
   it('is memoized — the same call twice returns the identical rounded value', async () => {
@@ -170,7 +170,7 @@ describe('TargetsService#coverage', () => {
 
   it('reports real caniuse-derived coverage for a known token', async () => {
     const targets = await getTargetsService();
-    expect(targets.coverage(['ie 11'])).toBeCloseTo(0.165, 3);
+    expect(targets.coverage(['ie 11'])).toBeCloseTo(0.1651, 3);
   });
 });
 
@@ -274,7 +274,7 @@ describe('TargetsService#resolveTargets', () => {
     expect(unchecked[0]).toMatchObject({ agent: 'op_mini', version_token: '' });
   });
 
-  /** Release ordinals of BCD 8.1.11, as `version@index`. */
+  /** Release ordinals of BCD 8.1.14, as `version@index`. */
   it.each([
     { token: 'ios_saf 15.0-15.1', browser: 'safari_ios', span: '15@22 15.1@23' },
     { token: 'samsung 5.0-5.4', browser: 'samsunginternet_android', span: '5.0@9 5.2@10 5.4@11' },
@@ -384,6 +384,24 @@ describe('TargetsService#excludedUsage — caniuse stat qualifiers', () => {
 });
 
 describe('TargetsService#excludedUsage', () => {
+  it('weights every measured regional cell even when absent from the global table', () => {
+    const targets = syntheticUsage({ '1': 70 }, { f: { '1': 'y', '2': 'y x', '3': 'y d' } });
+    const cells = [
+      { agentId: 'fx', version: '1', usage: 34 },
+      { agentId: 'fx', version: '2', usage: 1.54321 },
+      { agentId: 'fx', version: '3', usage: 2 },
+      { agentId: 'other', version: '1', usage: 4.000049 },
+    ];
+    expect(targets.excludedUsage(['f'], { cells })).toEqual({
+      excludedPercent: 7.5433,
+      prefixedPercent: 1.5432,
+    });
+    expect(targets.excludedUsage(['f'], { cells, spelledWithPrefix: true })).toEqual({
+      excludedPercent: 6,
+      prefixedPercent: 0,
+    });
+  });
+
   it('is undefined when the feature reaches no caniuse id — never zero (per design)', async () => {
     const targets = await getTargetsService();
     expect(targets.excludedUsage([])).toBeUndefined();
@@ -394,19 +412,19 @@ describe('TargetsService#excludedUsage', () => {
     expect(targets.excludedUsage(['not-a-real-caniuse-id'])).toBeUndefined();
   });
 
-  it('computes the real excluded share for css-has (1.4843%), none of it prefix-required', async () => {
+  it('computes the real excluded share for css-has (1.5012%), none of it prefix-required', async () => {
     const targets = await getTargetsService();
     expect(targets.excludedUsage(['css-has'])).toEqual({
-      excludedPercent: 1.4843,
+      excludedPercent: 1.5012,
       prefixedPercent: 0,
     });
   });
 
-  it('bundled user-select-none: every excluded point is prefix-required Safari and iOS Safari (caniuse-lite 1.0.30001828)', async () => {
+  it('bundled user-select-none: every excluded point is prefix-required Safari and iOS Safari (caniuse-lite 1.0.30001835)', async () => {
     const targets = await getTargetsService();
     expect(targets.excludedUsage(['user-select-none'])).toEqual({
-      excludedPercent: 16.3334,
-      prefixedPercent: 16.3334,
+      excludedPercent: 16.229,
+      prefixedPercent: 16.229,
     });
   });
 });

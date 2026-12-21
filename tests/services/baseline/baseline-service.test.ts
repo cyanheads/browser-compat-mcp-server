@@ -180,10 +180,10 @@ describe('BaselineService#featureSupport / featureSupportRows — status.support
   it('an unlisted core browser is a supported: false row with no version', async () => {
     const baseline = await getBaselineService();
     const unlisted = (browser_id: string) => ({ browser_id, supported: false });
-    expect(baseline.featureSupportRows('anchor-positioning')).toStrictEqual([
-      { browser_id: 'chrome', supported: true, version: '157' },
-      { browser_id: 'chrome_android', supported: true, version: '157' },
-      { browser_id: 'edge', supported: true, version: '157' },
+    expect(baseline.featureSupportRows('customizable-select')).toStrictEqual([
+      { browser_id: 'chrome', supported: true, version: '135' },
+      { browser_id: 'chrome_android', supported: true, version: '135' },
+      { browser_id: 'edge', supported: true, version: '135' },
       unlisted('firefox'),
       unlisted('firefox_android'),
       { browser_id: 'safari', supported: true, version: '27' },
@@ -198,9 +198,9 @@ describe('BaselineService#featureSupport / featureSupportRows — status.support
 });
 
 describe('BaselineService — groups, snapshots, core browsers', () => {
-  it('exposes 106 groups and 11 ECMAScript snapshots', async () => {
+  it('exposes 107 groups and 11 ECMAScript snapshots', async () => {
     const baseline = await getBaselineService();
-    expect(Object.keys(baseline.groups)).toHaveLength(106);
+    expect(Object.keys(baseline.groups)).toHaveLength(107);
     expect(Object.keys(baseline.snapshots)).toHaveLength(11);
   });
 

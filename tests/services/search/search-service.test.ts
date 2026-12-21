@@ -328,6 +328,28 @@ describe('SearchService#rank — singular and plural forms (synthetic index)', (
 });
 
 describe('SearchService#rank — within-tier tie-breaks', () => {
+  const widgetRows = ['html.global_attributes.widget', 'api.Element.widget', 'api.Event'].map(
+    (bcd_key) =>
+      row({ bcd_key, baseline_id: 'widget', name: 'Widget API', caniuse_title: 'Widgets' }),
+  );
+  const widgets = new SearchService(widgetRows, new Map());
+
+  it.each(['widget', 'WIDGET API'])('prefers matching final segments for %s', (query) => {
+    expect(widgets.rank(query, {}).map((hit) => hit.row.bcd_key)).toEqual([
+      'html.global_attributes.widget',
+      'api.Element.widget',
+      'api.Event',
+    ]);
+  });
+
+  it.each(['Widgets', 'Widget A', 'widget.'])('keeps ordinary ties for %s', (query) => {
+    expect(widgets.rank(query, {}).map((hit) => hit.row.bcd_key)).toEqual([
+      'api.Event',
+      'api.Element.widget',
+      'html.global_attributes.widget',
+    ]);
+  });
+
   it('shorter BCD path sorts first within a tier', () => {
     const shortRow = row({ bcd_key: 'css.grid', name: 'grid thing' });
     const longRow = row({ bcd_key: 'css.grid.sub.leaf', name: 'grid thing' });
@@ -493,9 +515,9 @@ describe('SearchService#rank — group and snapshot filters (synthetic index)', 
 });
 
 describe('SearchService — real bundled index', () => {
-  it('has 21,241 rows, covering every BCD leaf and the 18 features without compat_features', async () => {
+  it('has 21,492 rows, covering every BCD leaf and the 15 features without compat_features', async () => {
     const search = await getSearchService();
-    expect(search.size).toBe(21_241);
+    expect(search.size).toBe(21_492);
   });
 
   it('"container query" surfaces the container-queries feature on its name at tier 3', async () => {
@@ -575,13 +597,14 @@ describe('SearchService — ranking pins for queries the path_suffix tier and ta
 
   it('"css.selectors.has": the exact key at tier 1, then tiers 5 and 6', async () => {
     const hits = (await getSearchService()).rank('css.selectors.has', {});
-    expect(hits).toHaveLength(5);
+    expect(hits).toHaveLength(6);
     expect(pin(hits)).toEqual([
       'css.selectors.has|1|bcd_key',
       'css.properties.scroll-target-group|5|description',
       'css.properties.scroll-target-group.auto|5|description',
       'css.properties.scroll-target-group.none|5|description',
       'css.selectors.has-slotted|6|path_tokens',
+      'css.selectors.host.has_compound_selector|6|path_tokens',
     ]);
   });
 
@@ -595,12 +618,13 @@ describe('SearchService — ranking pins for queries the path_suffix tier and ta
     ]);
     const grid = search.rank('grid', {});
     expect(grid).toHaveLength(282);
-    expect(pin(grid, 2)).toEqual([
-      'css.properties.gap|1|baseline_id',
+    expect(pin(grid, 3)).toEqual([
       'css.properties.grid|1|baseline_id',
+      'css.properties.display.grid|1|baseline_id',
+      'css.properties.gap|1|baseline_id',
     ]);
     const display = search.rank('display', { namespace: 'css' });
-    expect(display).toHaveLength(358);
+    expect(display).toHaveLength(359);
     expect(pin(display, 1)).toEqual(['css.properties.display|1|baseline_id']);
     const has = search.rank('has', { baseline: 'widely' });
     expect(has).toHaveLength(256);
@@ -651,15 +675,15 @@ describe('SearchService — singular and plural forms on the real bundled index'
    * or a reading that equals no whole token.
    */
   it.each([
-    ['has', 445, 'a0964421a3da0438'],
-    ['this', 452, '11a6f07f3c1ad374'],
+    ['has', 454, '0299ccb1a09321c1'],
+    ['this', 456, '47f82475d9700229'],
     ['ems', 156, '00cc154add8d0cc0'],
-    ['ms', 1253, '77fb59ccec79bf42'],
+    ['ms', 1264, '85cf7efd62fadda0'],
     ['axis', 47, '39fcc9d46269ce7b'],
     ['axes', 8, '753866fc660af7f4'],
-    ['status', 361, '8dbe582210ae2a26'],
+    ['status', 361, '511b2559e3480bd4'],
     ['class', 372, '92d78cb8de8aa99f'],
-    ['canvas', 910, '5239a76eccf375a9'],
+    ['canvas', 912, '5beb1f999a8732e7'],
     ['alias', 62, 'bdf4db4ca95088ee'],
     ['series', 42, 'de72f4d5e1e0979f'],
   ])(

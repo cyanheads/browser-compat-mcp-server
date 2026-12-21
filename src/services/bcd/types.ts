@@ -70,10 +70,7 @@ export interface LimitingBrowser {
  * for, or `unknown` — a non-core browser, or a target before a `≤` bound.
  */
 export type FeatureSupportVerdict =
-  | 'supported'
-  | 'before_feature_support'
-  | 'no_feature_support'
-  | 'unknown';
+  'supported' | 'before_feature_support' | 'no_feature_support' | 'unknown';
 
 /**
  * Outcome of mapping a version token onto a browser's release ordering. `index`

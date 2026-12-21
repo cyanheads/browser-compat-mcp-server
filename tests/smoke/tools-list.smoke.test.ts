@@ -77,6 +77,19 @@ describe('tools/list surface', () => {
     expect(browsercompatGetFeature.output.shape.discouraged).toBeDefined();
   });
 
+  it('warns that defaults cannot clear while preserving the known-failure verdict (#48)', () => {
+    expect(browsercompatCompareSupport.description).toContain(
+      'The bundled defaults query includes browsers without compatibility data, so it cannot clear. A known failure still yields fails.',
+    );
+  });
+
+  it('advertises defaults and distinguishes unchecked targets from a clear verdict', () => {
+    expect(browsercompatCompareSupport.input.shape.targets.description).toContain('"defaults"');
+    expect(browsercompatCompareSupport.description).toContain(
+      'unchecked targets and no failure is inconclusive',
+    );
+  });
+
   it('advertises target paging with a zero offset and a ten-target page, and rejects values outside the bounds', () => {
     const base = { features: ['has'], targets: 'defaults' };
     expect(browsercompatCompareSupport.input.parse(base)).toMatchObject({

@@ -19,9 +19,9 @@ function text(response: Awaited<ReturnType<typeof runToolContract>>): string {
 describe('same-dataset characterization', () => {
   it('preserves raw global usage values and ordinary explicit resolution', async () => {
     const targets = await getTargetsService();
-    expect(targets.agentUsageTotal('chrome')).toBe(24.9624);
-    expect(targets.coverage(['ie 11'])).toBe(0.165);
-    expect(targets.excludedUsage(['css-has'])?.excludedPercent).toBe(1.4843);
+    expect(targets.agentUsageTotal('chrome')).toBe(24.5268);
+    expect(targets.coverage(['ie 11'])).toBe(0.1651);
+    expect(targets.excludedUsage(['css-has'])?.excludedPercent).toBe(1.5012);
     expect(targets.queryTokens('chrome 120')).toEqual(['chrome 120']);
     expect(targets.queryTokens('current node')).toEqual([`node ${process.versions.node}`]);
   });
@@ -159,7 +159,8 @@ describe('#33 selected support summary', () => {
   );
   it.each([
     ['api.AudioTrack', 'Firefox 33 (flagged)'],
-    ['css.properties.user-select', 'Safari 3 (prefixed)'],
+    ['css.properties.user-select', 'Safari 27.3'],
+    ['css.properties.initial-letter', 'Safari 9 (prefixed)'],
     ['api.MediaStreamTrackProcessor', 'Chrome 94 (partial)'],
     ['api.FileSystem', 'Edge ≤18'],
   ])('search %s preserves %s on both surfaces', async (query, expected) => {
@@ -180,8 +181,8 @@ describe('#34 global population', () => {
       topic: 'browserslist_agents',
     });
     const output = browsercompatListReference.output.parse(response.structuredContent);
-    expect(output.entries.find((entry) => entry.id === 'chrome')?.usage_percent).toBe(24.9624);
-    expect(text(response)).toContain('usage_percent: 24.9624% of global traffic');
+    expect(output.entries.find((entry) => entry.id === 'chrome')?.usage_percent).toBe(24.5268);
+    expect(text(response)).toContain('usage_percent: 24.5268% of global traffic');
     expect(response.structuredContent).toMatchObject({ attribution: CANIUSE_ATTRIBUTION });
     expect(text(response).replaceAll('\\~', '~')).toContain(CANIUSE_ATTRIBUTION);
   });

@@ -1,7 +1,7 @@
 /**
  * @fileoverview Targets service — resolves browserslist queries to tokens, maps
  * caniuse agents onto BCD browsers, and supplies the caniuse-derived usage
- * figures: per-agent totals, query coverage, and the global traffic share a
+ * figures: per-agent totals, query coverage, and the traffic share a
  * feature would exclude.
  * @module services/targets/targets-service
  */
@@ -55,9 +55,23 @@ function isBrowserslistError(error: unknown): error is Error & { browserslist: t
 
 type BrowserslistFn = typeof import('browserslist');
 
-/** Global traffic a feature excludes, and the part of it a vendor prefix recovers. */
+/** A measured share of the selected audience, in percentage points. */
+interface UsageCell {
+  agentId: string;
+  usage: number;
+  version: string;
+}
+
+/** One validated audience and the measurements behind its attribution. */
+interface RegionalUsage {
+  attribution: string;
+  cells: UsageCell[];
+  region: string;
+}
+
+/** Traffic a feature excludes, and the part of it a vendor prefix recovers. */
 export interface ExcludedUsage {
-  /** Percentage points of global traffic without default, unprefixed, enabled support. */
+  /** Percentage points of traffic without default, unprefixed, enabled support. */
   excludedPercent: number;
   /** Of `excludedPercent`, the points where the feature works only with a vendor prefix. */
   prefixedPercent: number;
@@ -87,6 +101,7 @@ export class TargetsService {
   private readonly unpack: (packed: unknown) => CaniuseFeature;
   private readonly unpacked = new Map<string, CaniuseFeature | undefined>();
   private readonly usageTotals = new Map<string, number>();
+  private readonly globalCells: UsageCell[] = [];
 
   constructor(
     browserslistFn: BrowserslistFn,
@@ -97,6 +112,12 @@ export class TargetsService {
     this.browserslist = browserslistFn;
     this.agents = agents;
     this.packedFeatures = packedFeatures;
+    for (const [agentId, agent] of Object.entries(agents)) {
+      if (!agent) continue;
+      for (const [version, usage] of Object.entries(agent.usage_global)) {
+        if (usage > 0) this.globalCells.push({ agentId, version, usage });
+      }
+    }
     this.unpack = unpack;
   }
 
@@ -159,7 +180,7 @@ export class TargetsService {
   }
 
   /** Validate a bundled region and derive attribution from its complete usage table. */
-  regionalUsage(input: string): { region: string; attribution: string } {
+  regionalUsage(input: string): RegionalUsage {
     const code = input.trim();
     if (!/^(?:[a-z]{2}|alt-[a-z]{2})$/i.test(code)) {
       throw validationError('Invalid usage region code.', { reason: 'unknown_region' });
@@ -174,8 +195,20 @@ export class TargetsService {
     }
     const usage = this.browserslist.usage[region];
     if (usage == null) throw new Error(`Browserslist did not load usage for ${region}`);
-    const tracked = Object.values(usage).reduce((total, value) => total + value, 0);
-    return { region, attribution: usageAttribution(Number(tracked.toFixed(1)), region) };
+    const cells: UsageCell[] = [];
+    let tracked = 0;
+    for (const [token, share] of Object.entries(usage)) {
+      // Browserslist also supplies null entries for versions without measurements.
+      if (share == null || share === 0) continue;
+      const separator = token.indexOf(' ');
+      cells.push({
+        agentId: token.slice(0, separator),
+        version: token.slice(separator + 1),
+        usage: share,
+      });
+      tracked += share;
+    }
+    return { region, cells, attribution: usageAttribution(Number(tracked.toFixed(1)), region) };
   }
 
   /** Real caniuse-derived market coverage of a token list, global or for a validated region. */
@@ -242,19 +275,23 @@ export class TargetsService {
   }
 
   /**
-   * Percentage points of global traffic that requiring a feature would exclude:
+   * Percentage points of traffic that requiring a feature would exclude:
    * every agent/version pair where some mapped caniuse stat is not `y`, or
    * carries `x` (prefix required) or `d` (disabled by default). Partial,
    * polyfilled, unknown, and missing stats all exclude. `prefixedPercent` is
    * the excluded share where every stat is `y` without `d` and at least one
    * needs the prefix. `spelledWithPrefix` marks a feature whose own name carries
    * the prefix, so `x` describes it as written and counts as supported. Returns
-   * `undefined` when the feature reaches no caniuse id — never zero.
+   * `undefined` without a mapped caniuse feature or measured traffic.
    */
   excludedUsage(
     caniuseIds: string[],
-    { spelledWithPrefix = false }: { spelledWithPrefix?: boolean } = {},
+    {
+      spelledWithPrefix = false,
+      cells = this.globalCells,
+    }: { spelledWithPrefix?: boolean; cells?: readonly UsageCell[] } = {},
   ): ExcludedUsage | undefined {
+    if (cells.length === 0) return undefined;
     const features = caniuseIds
       .map((id) => this.caniuseFeature(id))
       .filter((feature): feature is CaniuseFeature => feature !== undefined);
@@ -262,23 +299,19 @@ export class TargetsService {
 
     let excluded = 0;
     let prefixed = 0;
-    for (const [agentId, agent] of Object.entries(this.agents)) {
-      if (!agent) continue;
-      for (const [version, usage] of Object.entries(agent.usage_global)) {
-        if (usage === 0) continue;
-        let cell: StatSupport = 'default';
-        for (const feature of features) {
-          const support = statSupport(feature.stats[agentId]?.[version]);
-          if (support === 'none') {
-            cell = 'none';
-            break;
-          }
-          if (support === 'prefixed' && !spelledWithPrefix) cell = 'prefixed';
+    for (const { agentId, version, usage } of cells) {
+      let cell: StatSupport = 'default';
+      for (const feature of features) {
+        const support = statSupport(feature.stats[agentId]?.[version]);
+        if (support === 'none') {
+          cell = 'none';
+          break;
         }
-        if (cell === 'default') continue;
-        excluded += usage;
-        if (cell === 'prefixed') prefixed += usage;
+        if (support === 'prefixed' && !spelledWithPrefix) cell = 'prefixed';
       }
+      if (cell === 'default') continue;
+      excluded += usage;
+      if (cell === 'prefixed') prefixed += usage;
     }
     return { excludedPercent: percent(excluded), prefixedPercent: percent(prefixed) };
   }

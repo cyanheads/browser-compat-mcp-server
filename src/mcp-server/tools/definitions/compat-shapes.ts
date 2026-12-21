@@ -9,8 +9,24 @@
  */
 
 import { z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { markdown } from '@cyanheads/mcp-ts-core/utils';
 import { markdownText } from '@/utils/markdown-text.js';
+/** Normalized audience echoed by both tools that weight traffic. */
+export const UsageRegionSchema = z
+  .string()
+  .optional()
+  .describe('Normalized audience code when requested. When omitted, usage figures are global.');
+
+/** Both tools use the same bundled regions and service validation. */
+export const UNKNOWN_REGION = {
+  reason: 'unknown_region',
+  code: JsonRpcErrorCode.ValidationError,
+  when: 'usage_region is malformed or has no bundled caniuse usage data.',
+  recovery:
+    'Use a bundled country code such as CN or an alt-xx code such as alt-as, or omit usage_region for global traffic.',
+  thrownBy: 'service',
+} as const;
 
 /** How a caller's feature string was matched, echoed on every response. */
 export const ResolvedAsSchema = z.object({

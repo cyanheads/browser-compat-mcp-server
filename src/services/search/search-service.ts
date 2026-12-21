@@ -227,27 +227,15 @@ export class SearchService {
     return this.rows.length;
   }
 
-  /**
-   * Rank every matching row. Tier 1 and 2 are exact matches (tier 2 includes a
-   * BCD key whose trailing segments equal the query's); tiers 3 to 6 widen from
-   * name to last path segment to description to the whole path, each query
-   * token matching a field token by substring or by a singular reading that
-   * equals it (`containsAll`), so a plural and its singular meet. Within a tier:
-   * shorter BCD path, then namespace priority, then Baseline, then key.
-   */
-  rank(query: string, filters: SearchFilters): SearchHit[] {
-    const trimmed = query.trim();
-    const queryTokens = tokenize(trimmed);
-    if (queryTokens.length === 0) return [];
-
+  /** Visit tiers in priority order, stopping after indexed matches unless given token terms. */
+  private matches(trimmed: string, filters: SearchFilters, terms?: QueryTerm[]): SearchHit[] {
     const best = new Map<IndexRow, SearchHit>();
     const consider = (row: IndexRow, tier: number, matchedOn: MatchedOn): void => {
+      if (best.has(row)) return;
       if (filters.namespace !== undefined && row.namespace !== filters.namespace) return;
       if (filters.baseline !== undefined && row.baseline_state !== filters.baseline) return;
       if (filters.group !== undefined && !row.groups.includes(filters.group)) return;
       if (filters.snapshot !== undefined && !row.snapshots.includes(filters.snapshot)) return;
-      const existing = best.get(row);
-      if (existing && existing.tier <= tier) return;
       best.set(row, { row, tier, matched_on: matchedOn });
     };
 
@@ -260,12 +248,9 @@ export class SearchService {
       for (const row of this.byFeatureId.get(id) ?? []) consider(row, 1, 'baseline_id');
     }
 
-    for (const row of this.exactNames.get(trimmed.toLowerCase()) ?? []) {
-      const matchedOn: MatchedOn =
-        row.name !== undefined && row.name.toLowerCase() === trimmed.toLowerCase()
-          ? 'name'
-          : 'caniuse_title';
-      consider(row, 2, matchedOn);
+    const lower = trimmed.toLowerCase();
+    for (const row of this.exactNames.get(lower) ?? []) {
+      consider(row, 2, row.name?.toLowerCase() === lower ? 'name' : 'caniuse_title');
     }
 
     const segments = querySegments(trimmed);
@@ -280,7 +265,7 @@ export class SearchService {
       }
     }
 
-    const terms = queryTokens.map(queryTerm);
+    if (!terms) return [...best.values()];
     for (const row of this.rows) {
       if (containsAll(row.nameTokens, terms)) {
         consider(row, 3, 'name');
@@ -301,10 +286,37 @@ export class SearchService {
       if (containsAll(row.pathTokens, terms)) consider(row, 6, 'path_tokens');
     }
 
-    return [...best.values()].sort((a, b) => {
+    return [...best.values()];
+  }
+
+  /** Return the strongest exact matches without scanning the token fields. */
+  exactMatches(query: string): IndexRow[] {
+    const trimmed = query.trim();
+    if (tokenize(trimmed).length === 0) return [];
+    const hits = this.matches(trimmed, {});
+    // Exact labels outrank suffixes from other entities, e.g. window.external.
+    const tier = hits.filter((hit) => hit.tier === hits[0]?.tier);
+    const labels = tier.filter((hit) => hit.matched_on !== 'path_suffix');
+    return (labels.length > 0 ? labels : tier).map((hit) => hit.row);
+  }
+
+  /** Rank indexed hits and wider token matches, keeping each row's strongest field. */
+  rank(query: string, filters: SearchFilters): SearchHit[] {
+    const trimmed = query.trim();
+    const queryTokens = tokenize(trimmed);
+    if (queryTokens.length === 0) return [];
+    return this.matches(trimmed, filters, queryTokens.map(queryTerm)).sort((a, b) => {
       if (a.tier !== b.tier) return a.tier - b.tier;
+      const aOwn = namesFeature(a);
+      const bOwn = namesFeature(b);
+      if (aOwn !== bOwn) return aOwn ? -1 : 1;
       if (a.row.pathSegmentCount !== b.row.pathSegmentCount) {
         return a.row.pathSegmentCount - b.row.pathSegmentCount;
+      }
+      if (aOwn) {
+        const aGlobal = a.row.bcd_key?.startsWith('html.global_attributes.');
+        const bGlobal = b.row.bcd_key?.startsWith('html.global_attributes.');
+        if (aGlobal !== bGlobal) return aGlobal ? -1 : 1;
       }
       const namespaceDelta = namespaceRank(a.row.namespace) - namespaceRank(b.row.namespace);
       if (namespaceDelta !== 0) return namespaceDelta;
@@ -316,6 +328,16 @@ export class SearchService {
       );
     });
   }
+}
+
+/** For exact feature ids and names, prefer the feature's own key over related APIs. */
+function namesFeature({ tier, matched_on, row }: SearchHit): boolean {
+  return (
+    tier <= 2 &&
+    (matched_on === 'baseline_id' || matched_on === 'name') &&
+    row.baseline_id !== undefined &&
+    row.bcd_key?.endsWith(`.${row.baseline_id}`) === true
+  );
 }
 
 /** Position of a namespace in the fixed priority list; unknown namespaces sort last. */

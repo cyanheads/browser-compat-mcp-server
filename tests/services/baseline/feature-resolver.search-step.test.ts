@@ -58,6 +58,20 @@ beforeEach(() => {
 });
 
 describe('resolveFeature step 6 — grouping the top tier by entity (synthetic index)', () => {
+  it('direct hits and split guidance bypass search with either flag', async () => {
+    for (const resolve of [false, true]) {
+      const options = { ...OPTS, resolve };
+      for (const key of ['has', 'HAS', 'css.selectors.has', 'display-grid-lanes']) {
+        expect(await resolveFeature(key, options)).toMatchObject({ found: true });
+      }
+      expect(await resolveFeature('text-wrap-style', options)).toMatchObject({
+        found: false,
+        guidance: expect.stringContaining('was split into'),
+      });
+    }
+    expect(getSearchService).not.toHaveBeenCalled();
+  });
+
   it('one row alone in the top tier resolves to its exact key', async () => {
     useIndex([leaf(UNMAPPED_KEY, 'Widget')]);
     const result = await resolveFeature('Widget', OPTS);
@@ -154,10 +168,38 @@ describe('resolveFeature step 6 — grouping the top tier by entity (synthetic i
     expect(result.found).toBe(false);
   });
 
-  it('resolve: false never consults the index', async () => {
+  it('hints and opt-in resolution both bypass full ranking', async () => {
     useIndex([leaf(UNMAPPED_KEY, 'Widget')]);
+    const rank = vi.spyOn(await getSearchService(), 'rank');
     const result = await resolveFeature('Widget', { ...OPTS, resolve: false });
-    expect(result.found).toBe(false);
-    expect(getSearchService).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ found: false, guidance: expect.stringContaining(UNMAPPED_KEY) });
+    await resolveFeature('Widget', OPTS);
+    await resolveFeature('unknown', { ...OPTS, resolve: false });
+    expect(rank).not.toHaveBeenCalled();
+  });
+
+  it('checks the complete tier even when another entity follows 1000 matches', async () => {
+    const rows = Array.from({ length: 1001 }, (_, i) =>
+      leaf(`api.Widget.member${i}`, 'Widget', 'container-queries'),
+    );
+    useIndex([...rows, leaf('css.selectors.has', 'Widget', 'has')]);
+    for (const resolve of [false, true]) {
+      expect(await resolveFeature('Widget', { ...OPTS, resolve })).toMatchObject({
+        found: false,
+        guidance: expect.stringContaining('browsercompat_search_features'),
+      });
+    }
+  });
+
+  it.each([5000, 20000, 80000])('rejects long unmatched labels (%i characters)', async (size) => {
+    useIndex([leaf(UNMAPPED_KEY, 'Widget')]);
+    for (const pattern of ['(([[', 'a.\nb', 'aA::']) {
+      const query = pattern.repeat(size / 4);
+      const result = await resolveFeature(query, { ...OPTS, resolve: false });
+      expect(result).toMatchObject({
+        found: false,
+        guidance: expect.stringContaining('browsercompat_search_features'),
+      });
+    }
   });
 });

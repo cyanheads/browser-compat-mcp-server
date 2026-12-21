@@ -64,7 +64,7 @@ describe('characterization — behavior the paging and coverage changes must pre
         bcd_browser: 'chrome',
         bcd_version: '120',
         verdict: 'unsupported',
-        usage_percent: 0.2226,
+        usage_percent: 0.2664,
       },
       {
         agent: 'chrome',
@@ -72,7 +72,7 @@ describe('characterization — behavior the paging and coverage changes must pre
         bcd_browser: 'chrome',
         bcd_version: '109',
         verdict: 'unsupported',
-        usage_percent: 0.5603,
+        usage_percent: 0.5365,
       },
     ]);
     expect(output.all_clear).toBe(false);
@@ -121,10 +121,10 @@ describe('characterization — behavior the paging and coverage changes must pre
     });
     expect(output.results[0]).toMatchObject({ verdict: 'inconclusive', failing_targets: [] });
     expect(output.unchecked_targets).toEqual([
-      { agent: 'ie', version_token: '11', reason: 'no_bcd_data', usage_percent: 0.165 },
+      { agent: 'ie', version_token: '11', reason: 'no_bcd_data', usage_percent: 0.1651 },
     ]);
     expect(output.all_clear).toBe(false);
-    expect(text[0]).toContain('| ie 11 | no_bcd_data | 0.165% |');
+    expect(text[0]).toContain('| ie 11 | no_bcd_data | 0.1651% |');
     expect(text[0]).not.toContain('fails on ie 11');
     expect(text[1]).toContain('**Not evaluated:**');
   });
@@ -358,7 +358,7 @@ describe('#43 and #44 — audience-weighted failing coverage', () => {
       target_limit: 5,
     };
     const pages = await Promise.all(
-      [0, 15, 30, 50].map((target_offset) => call({ ...input, target_offset })),
+      [0, 20, 25, 35, 55].map((target_offset) => call({ ...input, target_offset })),
     );
     const runs = [
       {
@@ -367,7 +367,15 @@ describe('#43 and #44 — audience-weighted failing coverage', () => {
         oldest: '109',
         count: 1,
         verdict: 'before_feature_support',
-        usage_percent: 0.5603,
+        usage_percent: 0.5365,
+      },
+      {
+        agent: 'firefox',
+        newest: '121',
+        oldest: '121',
+        count: 1,
+        verdict: 'before_feature_support',
+        usage_percent: 0.2476,
       },
       {
         agent: 'ios_saf',
@@ -375,28 +383,29 @@ describe('#43 and #44 — audience-weighted failing coverage', () => {
         oldest: '16.6-16.7',
         count: 1,
         verdict: 'before_feature_support',
-        usage_percent: 0.2373,
+        usage_percent: 0.2323,
       },
     ];
     for (const page of pages) {
       const [item, , miss, ambiguous] = page.output.results;
       expect(item).toMatchObject({
-        failing_total: 2,
-        failing_coverage_percent: 0.7977,
+        failing_total: 3,
+        failing_coverage_percent: 1.0165,
         failing_ranges: runs,
       });
       expect(miss).not.toHaveProperty('failing_coverage_percent');
       expect(ambiguous).not.toHaveProperty('failing_coverage_percent');
-      expect(page.text[0]).toContain('failing 2 (0.7977%)');
-      expect(page.text[0]).toContain('1 before_feature_support (0.5603% usage)');
+      expect(page.text[0]).toContain('failing 3 (1.0165%)');
+      expect(page.text[0]).toContain('1 before_feature_support (0.5365% usage)');
     }
     expect(
       pages.map((page) => page.output.results[0]?.failing_targets.map((row) => row.usage_percent)),
-    ).toEqual([[], [0.5603], [0.2373], []]);
-    expect(pages[1]?.text[0]).toContain('· 0.5603% usage');
-    expect(pages[2]?.text[0]).toContain('· 0.2373% usage');
-    expect(pages[3]?.structured).toMatchObject({ shown: 0, cap: 5, truncated: false });
-    expect(pages[3]?.text.join('\n')).toContain('**Empty page:**');
+    ).toEqual([[], [0.5365], [0.2476], [0.2323], []]);
+    expect(pages[1]?.text[0]).toContain('· 0.5365% usage');
+    expect(pages[2]?.text[0]).toContain('· 0.2476% usage');
+    expect(pages[3]?.text[0]).toContain('· 0.2323% usage');
+    expect(pages[4]?.structured).toMatchObject({ shown: 0, cap: 5, truncated: false });
+    expect(pages[4]?.text.join('\n')).toContain('**Empty page:**');
   });
 
   it('weights all coverage values by the explicit audience, independent of target selection', async () => {
@@ -412,44 +421,44 @@ describe('#43 and #44 — audience-weighted failing coverage', () => {
     ]);
     expect(china.structured).toMatchObject({
       usage_region: 'CN',
-      target_coverage_percent: 64.3494,
-      unchecked_coverage_percent: 8.9883,
-      uncheckedNotice: expect.stringContaining('8.9883% of traffic in CN'),
-      attribution: expect.stringContaining('tracks ~94.6% of traffic in CN'),
+      target_coverage_percent: 60.3775,
+      unchecked_coverage_percent: 8.7863,
+      uncheckedNotice: expect.stringContaining('8.7863% of traffic in CN'),
+      attribution: expect.stringContaining('tracks ~94.3% of traffic in CN'),
     });
     expect(china.output.unchecked_targets).toMatchObject([
-      { agent: 'and_qq', usage_percent: 3.1261 },
-      { agent: 'and_uc', usage_percent: 5.8622 },
+      { agent: 'and_qq', usage_percent: 3.2513 },
+      { agent: 'and_uc', usage_percent: 5.535 },
     ]);
     expect(china.output.results[0]).toMatchObject({
-      evaluated_coverage_percent: 64.3494,
-      unchecked_coverage_percent: 8.9883,
-      failing_coverage_percent: 5.0486,
-      failing_targets: [{ agent: 'ie', usage_percent: 5.0486 }],
-      failing_ranges: [{ agent: 'ie', usage_percent: 5.0486 }],
+      evaluated_coverage_percent: 60.3775,
+      unchecked_coverage_percent: 8.7863,
+      failing_coverage_percent: 4.7961,
+      failing_targets: [{ agent: 'ie', usage_percent: 4.7961 }],
+      failing_ranges: [{ agent: 'ie', usage_percent: 4.7961 }],
     });
-    expect(china.text[0]).toContain('64.3494% of traffic in CN');
-    expect(china.text[0]).toContain('| and_qq 14.9 | no_bcd_browser | 3.1261% |');
+    expect(china.text[0]).toContain('60.3775% of traffic in CN');
+    expect(china.text[0]).toContain('| and_qq 14.9 | no_bcd_browser | 3.2513% |');
     expect(china.text.join('\n')).toContain('Figures are percentage points of traffic in CN.');
     expect(asia.structured).toMatchObject({
       usage_region: 'alt-as',
-      target_coverage_percent: 79.7455,
-      unchecked_coverage_percent: 1.401,
+      target_coverage_percent: 78.8529,
+      unchecked_coverage_percent: 1.4124,
     });
-    expect(global.output.target_coverage_percent).toBe(73.757);
+    expect(global.output.target_coverage_percent).toBe(72.227);
     expect(china.output.targets_resolved).toEqual(asia.output.targets_resolved);
     expect(china.output.targets_resolved).toEqual(global.output.targets_resolved);
   });
 
   it('preserves one regional run across paged rows and weights mapped unknown targets', async () => {
     const features = ['javascript.builtins.Array.fromAsync', 'webextensions.api.action.enable'];
-    const targets = 'chrome 120, chrome 119, chrome 118, and_chr 157';
+    const targets = 'chrome 120, chrome 119, chrome 118, and_chr 159';
     const pages = await walk(features, targets, 1, 'CN');
     expect(pages).toHaveLength(4);
     const first = pages[0];
     if (!first) throw new Error('expected at least one page');
     expect(first.output.unchecked_targets).toEqual([
-      { agent: 'and_chr', version_token: '157', reason: 'no_bcd_data', usage_percent: 32.1082 },
+      { agent: 'and_chr', version_token: '159', reason: 'no_bcd_data', usage_percent: 31.6893 },
     ]);
     expect(first.output.results[1]?.unchecked_targets).toEqual(first.output.unchecked_targets);
     expect(first.output.results[0]?.failing_ranges).toMatchObject([
@@ -499,16 +508,16 @@ describe('#7 — coverage counts only the targets that were evaluated', () => {
       targets: '> 1% in CN',
     });
     expect(output).toMatchObject({
-      target_coverage_percent: 73.757,
-      unchecked_coverage_percent: 0.6718,
+      target_coverage_percent: 72.227,
+      unchecked_coverage_percent: 0.6873,
       unchecked_targets: [
-        { agent: 'and_qq', usage_percent: 0.0924 },
-        { agent: 'and_uc', usage_percent: 0.5793 },
+        { agent: 'and_qq', usage_percent: 0.1 },
+        { agent: 'and_uc', usage_percent: 0.5873 },
       ],
-      results: [{ evaluated_coverage_percent: 73.757, unchecked_coverage_percent: 0.6718 }],
+      results: [{ evaluated_coverage_percent: 72.227, unchecked_coverage_percent: 0.6873 }],
     });
     expect(structured).not.toHaveProperty('usage_region');
-    expect(text.join('\n')).toContain('73.757% of global traffic');
+    expect(text.join('\n')).toContain('72.227% of global traffic');
     expect(text.join('\n')).toContain('Figures are percentage points of global traffic.');
   });
 
@@ -521,68 +530,68 @@ describe('#7 — coverage counts only the targets that were evaluated', () => {
     expect(output.results[0]).toMatchObject({
       verdict: 'inconclusive',
       failing_total: 0,
-      evaluated_total: 34,
-      evaluated_coverage_percent: 84.9438,
+      evaluated_total: 32,
+      evaluated_coverage_percent: 83.7936,
       unchecked_total: 5,
-      unchecked_coverage_percent: 0.6718,
+      unchecked_coverage_percent: 0.6873,
     });
     expect(output.results[1]).toMatchObject({
       verdict: 'inconclusive',
       failing_total: 0,
-      evaluated_total: 29,
-      evaluated_coverage_percent: 38.0607,
+      evaluated_total: 27,
+      evaluated_coverage_percent: 35.7193,
       unchecked_total: 10,
-      unchecked_coverage_percent: 47.5549,
+      unchecked_coverage_percent: 48.7616,
     });
 
     expect(output).toMatchObject({
       comparable_features: 2,
-      targets_resolved_total: 34,
-      evaluated_targets_total: 29,
+      targets_resolved_total: 32,
+      evaluated_targets_total: 27,
       unchecked_targets_total: 10,
-      target_coverage_percent: 38.0607,
-      unchecked_coverage_percent: 47.5549,
+      target_coverage_percent: 35.7193,
+      unchecked_coverage_percent: 48.7616,
       all_clear: false,
     });
-    expect(structured.totalCount).toBe(39);
+    expect(structured.totalCount).toBe(37);
 
-    // First page of ten: and_chr 157 and android 157 lack data for the extension key only.
+    // First page of ten: and_chr 159 and android 159 lack data for the extension key only.
     expect(output.results[0]?.unchecked_targets).toEqual([
-      { agent: 'and_qq', version_token: '14.9', reason: 'no_bcd_browser', usage_percent: 0.0924 },
-      { agent: 'and_uc', version_token: '15.5', reason: 'no_bcd_browser', usage_percent: 0.5793 },
+      { agent: 'and_qq', version_token: '14.9', reason: 'no_bcd_browser', usage_percent: 0.1 },
+      { agent: 'and_uc', version_token: '15.5', reason: 'no_bcd_browser', usage_percent: 0.5873 },
     ]);
     expect(
       output.results[1]?.unchecked_targets?.map((row) => `${tokenOf(row)} ${row.reason}`),
     ).toEqual([
-      'and_chr 157 no_bcd_data',
+      'and_chr 159 no_bcd_data',
       'and_qq 14.9 no_bcd_browser',
       'and_uc 15.5 no_bcd_browser',
-      'android 157 no_bcd_data',
+      'android 159 no_bcd_data',
     ]);
     expect(output.unchecked_targets.map((row) => `${tokenOf(row)} ${row.reason}`)).toEqual([
-      'and_chr 157 no_bcd_data',
+      'and_chr 159 no_bcd_data',
       'and_qq 14.9 no_bcd_browser',
       'and_uc 15.5 no_bcd_browser',
-      'android 157 no_bcd_data',
+      'android 159 no_bcd_data',
     ]);
     expect(output.targets_resolved.filter((row) => !row.evaluated).map(tokenOf)).toEqual([
-      'and_chr 157',
-      'android 157',
+      'and_chr 159',
+      'android 159',
     ]);
 
     expect(text[0]).toContain(
-      'Evaluated for every compared feature: 29 of 39 target versions (38.0607% of global traffic) · not evaluated: 10 (47.5549%)',
+      'Evaluated for every compared feature: 27 of 37 target versions (35.7193% of global traffic) · not evaluated: 10 (48.7616%)',
     );
     expect(text[0]).toContain(
-      '  - evaluated on 34 of 39 target versions (84.9438% of global traffic) · failing 0 (0%) · not evaluated 5 (0.6718%)',
+      '  - evaluated on 32 of 37 target versions (83.7936% of global traffic) · failing 0 (0%) · not evaluated 5 (0.6873%)',
     );
     expect(text[0]).toContain(
-      '  - evaluated on 29 of 39 target versions (38.0607% of global traffic) · failing 0 (0%) · not evaluated 10 (47.5549%)',
+      '  - evaluated on 27 of 37 target versions (35.7193% of global traffic) · failing 0 (0%) · not evaluated 10 (48.7616%)',
     );
-    expect(text[0]).toContain('  - not evaluated on and_chr 157 (no_bcd_data, 44.0246% usage)');
-    expect(text[0]).toContain('| and_chr 157 | chrome_android 157 (index');
-    expect(text[0]).toContain('| and_chr 157 | no_bcd_data | 44.0246% |');
-    expect(text[1]).toContain('**Not evaluated:** 10 of 39 target versions');
+    expect(text[0]).toContain('  - not evaluated on and_chr 159 (no_bcd_data, 45.2724% usage)');
+    expect(text[0]).toContain('| and_chr 159 | chrome_android 159 (index');
+    expect(text[0]).toContain('| and_chr 159 | no_bcd_data | 45.2724% |');
+    expect(text[1]).toContain('**Not evaluated:** 10 of 37 target versions');
   });
 
   it('token sets are deduplicated and disjoint per result and in the aggregate, on every page', async () => {
@@ -757,13 +766,13 @@ describe('#26 — a multi-key id is judged on web-features’ feature-level supp
     expect(text.join('\n')).toContain('These targets prevent an all-clear result.');
   });
 
-  it('grid on defaults: inconclusive, 28 evaluated, 11 unchecked (5 no_bcd_browser, 6 no_feature_level_data)', async () => {
+  it('grid on defaults: inconclusive, 26 evaluated, 11 unchecked (5 no_bcd_browser, 6 no_feature_level_data)', async () => {
     const { first, failing, unchecked } = await wholeRows(['grid'], 'defaults', 0);
     expect(first.output.results[0]).toMatchObject({
       verdict: 'inconclusive',
       support_source: 'web_features_feature',
       failing_total: 0,
-      evaluated_total: 28,
+      evaluated_total: 26,
       unchecked_total: 11,
     });
     expect(first.output.results[0]).not.toHaveProperty('guidance');
@@ -772,19 +781,19 @@ describe('#26 — a multi-key id is judged on web-features’ feature-level supp
     expect(unchecked.map((row) => `${tokenOf(row)} ${row.reason}`)).toEqual([
       'and_qq 14.9 no_bcd_browser',
       'and_uc 15.5 no_bcd_browser',
-      'android 157 no_feature_level_data',
+      'android 159 no_feature_level_data',
       'kaios 3.0-3.1 no_bcd_browser',
       'kaios 2.5 no_bcd_browser',
       'op_mini all no_bcd_browser',
       'op_mob 80 no_feature_level_data',
-      'opera 140 no_feature_level_data',
-      'opera 139 no_feature_level_data',
+      'opera 142 no_feature_level_data',
+      'opera 141 no_feature_level_data',
       'samsung 31 no_feature_level_data',
       'samsung 30 no_feature_level_data',
     ]);
     expect(first.output).toMatchObject({
       comparable_features: 1,
-      evaluated_targets_total: 28,
+      evaluated_targets_total: 26,
       unchecked_targets_total: 11,
     });
   });
@@ -803,11 +812,11 @@ describe('#26 — a multi-key id is judged on web-features’ feature-level supp
         bcd_browser: 'chrome',
         bcd_version: '109',
         verdict: 'before_feature_support',
-        usage_percent: 0.5603,
+        usage_percent: 0.5365,
       },
     ]);
     expect(text).toContain(
-      '  - fails on chrome 109 → chrome 109 (before_feature_support) · 0.5603% usage\n',
+      '  - fails on chrome 109 → chrome 109 (before_feature_support) · 0.5365% usage\n',
     );
   });
 
@@ -881,18 +890,18 @@ describe('#26 — a multi-key id is judged on web-features’ feature-level supp
     expect(at.output.all_clear).toBe(true);
   });
 
-  it('a mixed call keeps the D50 intersection: :has() and grid on defaults evaluate 28 of 39', async () => {
+  it('a mixed call keeps the D50 intersection: :has() and grid on defaults evaluate 26 of 37', async () => {
     const { first, aggregate } = await wholeRows(['css.selectors.has', 'grid'], 'defaults', 1);
     const [has, grid] = first.output.results;
-    expect(has).toMatchObject({ verdict: 'inconclusive', evaluated_total: 34, unchecked_total: 5 });
+    expect(has).toMatchObject({ verdict: 'inconclusive', evaluated_total: 32, unchecked_total: 5 });
     expect(grid).toMatchObject({
       verdict: 'inconclusive',
-      evaluated_total: 28,
+      evaluated_total: 26,
       unchecked_total: 11,
     });
     expect(first.output).toMatchObject({
       comparable_features: 2,
-      evaluated_targets_total: 28,
+      evaluated_targets_total: 26,
       unchecked_targets_total: 11,
       all_clear: false,
     });
@@ -907,14 +916,14 @@ describe('#26 — a multi-key id is judged on web-features’ feature-level supp
 
   it('a target several features left unchecked takes the earliest compared result’s reason', async () => {
     const reasonOf = async (features: string[]) => {
-      const { output } = await call({ features, targets: 'android 157' });
+      const { output } = await call({ features, targets: 'android 159' });
       return output.unchecked_targets.map((row) => `${tokenOf(row)} ${row.reason}`);
     };
     expect(await reasonOf(['grid', 'webextensions.api.action.enable'])).toEqual([
-      'android 157 no_feature_level_data',
+      'android 159 no_feature_level_data',
     ]);
     expect(await reasonOf(['webextensions.api.action.enable', 'grid'])).toEqual([
-      'android 157 no_bcd_data',
+      'android 159 no_bcd_data',
     ]);
   });
 });
@@ -924,7 +933,7 @@ describe('#6 — target rows are paged, whole-query answers are not', () => {
     'a walk on defaults at target_limit %i reaches each token exactly once',
     async (limit) => {
       const tokens = (await getTargetsService()).queryTokens('defaults');
-      expect(tokens).toHaveLength(39);
+      expect(tokens).toHaveLength(37);
       const pages = await walk(DEFAULTS_FEATURES, 'defaults', limit);
 
       expect(pages).toHaveLength(Math.ceil(tokens.length / limit));
@@ -959,13 +968,13 @@ describe('#6 — target rows are paged, whole-query answers are not', () => {
     const first = wholeQuery(pages[0] as (typeof pages)[number]);
     expect(first).toMatchObject({
       all_clear: false,
-      target_coverage_percent: 84.9438,
-      unchecked_coverage_percent: 0.6718,
-      targets_resolved_total: 34,
+      target_coverage_percent: 83.7936,
+      unchecked_coverage_percent: 0.6873,
+      targets_resolved_total: 32,
       unchecked_targets_total: 5,
-      evaluated_targets_total: 34,
+      evaluated_targets_total: 32,
       comparable_features: 3,
-      totalCount: 39,
+      totalCount: 37,
       cap: 10,
     });
     expect(first.results.map((item) => item.verdict)).toEqual(['inconclusive', 'fails', 'fails']);
@@ -994,9 +1003,9 @@ describe('#6 — target rows are paged, whole-query answers are not', () => {
     expect(second?.output.results[0]?.failing_targets.map(tokenOf)).toEqual(['chrome 109']);
     expect(second?.text[0]).toContain('  - fails on chrome 109 → chrome 109 (unsupported)');
     expect(second?.text[0]).toContain('  - on this page: 1 of 2 failing, 0 of 5 not evaluated');
-    expect(third?.output.results[0]?.failing_targets).toEqual([]);
-    expect(fourth?.output.results[0]?.failing_targets.map(tokenOf)).toEqual(['op_mob 80']);
-    expect(fourth?.text[0]).toContain('  - fails on op_mob 80 → opera_android 80 (unsupported)');
+    expect(third?.output.results[0]?.failing_targets.map(tokenOf)).toEqual(['op_mob 80']);
+    expect(third?.text[0]).toContain('  - fails on op_mob 80 → opera_android 80 (unsupported)');
+    expect(fourth?.output.results[0]?.failing_targets).toEqual([]);
   });
 
   it('an exactly-full final page ends the walk without a continuation', async () => {
@@ -1084,7 +1093,7 @@ describe('#6 — target rows are paged, whole-query answers are not', () => {
       target_limit: 10,
     });
     expect(structured).toMatchObject({
-      totalCount: 39,
+      totalCount: 37,
       shown: 10,
       cap: 10,
       truncated: true,
@@ -1094,24 +1103,24 @@ describe('#6 — target rows are paged, whole-query answers are not', () => {
     expect(output.unchecked_targets).toEqual([]);
 
     expect(text[0]).toContain(
-      'Evaluated for every compared feature: 34 of 39 target versions (84.9438% of global traffic) · not evaluated: 5 (0.6718%)',
+      'Evaluated for every compared feature: 32 of 37 target versions (83.7936% of global traffic) · not evaluated: 5 (0.6873%)',
     );
     expect(text[0]).toContain(
-      'Compared 3 of 3 features · 34 of 39 target versions map to a browser-compat-data release',
+      'Compared 3 of 3 features · 32 of 37 target versions map to a browser-compat-data release',
     );
-    expect(text[0]).toContain('## Targets mapped to a release — 10 of 34 on this page');
+    expect(text[0]).toContain('## Targets mapped to a release — 10 of 32 on this page');
     expect(text[0]).toContain('## Not evaluated for every compared feature — 0 of 5 on this page');
     expect(text[0]).toContain('None of the 5 unevaluated target versions is on this page.');
     expect(text[0]).toContain('| chrome 109 | chrome 109 (index 107) | yes |');
     expect(text[0]).not.toContain('## Targets evaluated');
 
-    expect(text[1]).toContain('**Targets in query:** 39');
+    expect(text[1]).toContain('**Targets in query:** 37');
     expect(text[1]).toContain('**Targets on this page:** 10');
     expect(text[1]).toContain('**Page size (target_limit):** 10');
     expect(text[1]).toContain('**More targets remain:** yes');
     expect(text[1]).toContain('**Next page:** call again with target_offset 20');
     expect(text[1]).toContain(
-      '**Not evaluated:** 5 of 39 target versions were not evaluated for every compared feature (and_qq, and_uc, kaios, op_mini), together 0.6718% of global traffic. These targets prevent an all-clear result.',
+      '**Not evaluated:** 5 of 37 target versions were not evaluated for every compared feature (and_qq, and_uc, kaios, op_mini), together 0.6873% of global traffic. These targets prevent an all-clear result.',
     );
     // The trailer names agents and counts only; it never re-lists target rows.
     expect(text[1]).not.toMatch(/\d+\.\d+-\d/);
@@ -1191,10 +1200,7 @@ describe('#6 — a broad query’s default page stays bounded on both surfaces',
   }
 
   /**
-   * Bytes per page. The largest pages of the walks below measure 59,440 structured
-   * and serialized 94,486 (20 features against `since 2000`, weighted for CN),
-   * text 40,378 and trailer 800 (the 20 largest multi-key ids against
-   * `since 2000`, globally weighted).
+   * Per-page byte limits cover both regional weighting and large multi-key features.
    */
   const CEILINGS = { structured: 64_000, text: 48_000, trailer: 1_000, serialized: 107_000 };
 
@@ -1208,15 +1214,15 @@ describe('#6 — a broad query’s default page stays bounded on both surfaces',
     'every page of 20 features against since 2000 stays under the pinned ceilings (usage_region %s)',
     async (region) => {
       const tokens = (await getTargetsService()).queryTokens('since 2000');
-      expect(tokens).toHaveLength(709);
+      expect(tokens).toHaveLength(720);
       expect(BROAD_FEATURES).toHaveLength(20);
 
       const pages = await walk(BROAD_FEATURES, 'since 2000', 10, region);
-      expect(pages).toHaveLength(71);
+      expect(pages).toHaveLength(72);
       const seen = pages.flatMap((page) => [...new Set(pageTokens(page.output))]);
       expect([...seen].sort()).toEqual([...tokens].sort());
-      expect(pages[0]?.structured).toMatchObject({ totalCount: 709, shown: 10, cap: 10 });
-      expect(pages[70]?.structured).toMatchObject({ shown: 9, truncated: false });
+      expect(pages[0]?.structured).toMatchObject({ totalCount: 720, shown: 10, cap: 10 });
+      expect(pages[71]?.structured).toMatchObject({ shown: 10, truncated: false });
       expect(pages[0]?.output.comparable_features).toBe(20);
       for (const page of pages)
         expect(wholeQuery(page)).toEqual(wholeQuery(pages[0] as typeof page));
@@ -1240,7 +1246,7 @@ describe('#6 — a broad query’s default page stays bounded on both surfaces',
     expectUnderCeilings(largest(pages));
   });
 
-  /** The 20 web-features ids owning the most compat keys (svg 629 … canvas-2d 117). */
+  /** The 20 web-features ids owning the most compat keys (svg 615 … webnn 125). */
   const LARGEST_MULTI_KEY = [
     'svg',
     'anchor-positioning',
@@ -1259,19 +1265,19 @@ describe('#6 — a broad query’s default page stays bounded on both surfaces',
     'gap-decorations',
     'dom-geometry',
     'css-typed-om',
+    'corner-shape',
     'webcodecs',
     'webnn',
-    'canvas-2d',
   ];
 
   it('every page of the 20 largest multi-key ids against since 2000 stays under the same ceilings', async () => {
     const pages = await walk(LARGEST_MULTI_KEY, 'since 2000', 10);
-    expect(pages).toHaveLength(71);
+    expect(pages).toHaveLength(72);
     for (const page of pages) {
       for (const item of page.output.results) {
         expect(item.support_source).toBe('web_features_feature');
         expect(item.compat_keys).toHaveLength(10);
-        expect(item.compat_keys_total).toBeGreaterThanOrEqual(117);
+        expect(item.compat_keys_total).toBeGreaterThanOrEqual(125);
       }
     }
     expectRangesMatchRows(pages, (await getTargetsService()).queryTokens('since 2000'));
@@ -1315,7 +1321,7 @@ describe('#25 — compat_keys is bounded per result', () => {
     });
     for (const item of output.results) {
       expect(item.compat_keys).toHaveLength(10);
-      expect(item.compat_keys_total).toBe(629);
+      expect(item.compat_keys_total).toBe(615);
     }
     const serialized = Buffer.byteLength(
       JSON.stringify({ content: result.content, structuredContent: result.structuredContent }),
@@ -1410,7 +1416,7 @@ describe('#40 — target_limit is the page size, up to 1000', () => {
     const tokens = (await getTargetsService()).queryTokens('defaults');
     const page = await call({ features: DEFAULTS_FEATURES, targets: 'defaults', target_limit: 11 });
     expect(page.structured).toMatchObject({
-      totalCount: 39,
+      totalCount: 37,
       shown: 11,
       cap: 11,
       truncated: true,
@@ -1426,13 +1432,13 @@ describe('#40 — target_limit is the page size, up to 1000', () => {
     expect(page.structured).toMatchObject({ shown: 10, cap: 10, nextOffset: 10 });
   });
 
-  it('target_limit 1000 covers the entire since 2000 query on one page, equal to the 71 ten-target pages', async () => {
+  it('target_limit 1000 covers the entire since 2000 query on one page, equal to the 72 ten-target pages', async () => {
     const tokens = (await getTargetsService()).queryTokens('since 2000');
-    expect(tokens).toHaveLength(709);
+    expect(tokens).toHaveLength(720);
     const whole = await call({ features: MIXED, targets: 'since 2000', target_limit: 1000 });
     expect(whole.structured).toMatchObject({
-      totalCount: 709,
-      shown: 709,
+      totalCount: 720,
+      shown: 720,
       cap: 1000,
       truncated: false,
     });
@@ -1442,7 +1448,7 @@ describe('#40 — target_limit is the page size, up to 1000', () => {
     expect([...new Set(pageTokens(whole.output))].sort()).toEqual([...tokens].sort());
 
     const pages = await walk(MIXED, 'since 2000', 10);
-    expect(pages).toHaveLength(71);
+    expect(pages).toHaveLength(72);
     const joined = pages.map((page) => rows(page.output));
     expect(rows(whole.output)).toEqual({
       targets_resolved: joined.flatMap((page) => page.targets_resolved),
@@ -1483,7 +1489,7 @@ describe('#40 — target_limit is the page size, up to 1000', () => {
     const page = await call({
       features: DEFAULTS_FEATURES,
       targets: 'since 2000',
-      target_offset: 700,
+      target_offset: 711,
       target_limit: 1000,
     });
     expect(page.structured).toMatchObject({ shown: 9, cap: 1000, truncated: false });
@@ -1495,14 +1501,14 @@ describe('#40 — target_limit is the page size, up to 1000', () => {
     const page = await call({
       features: DEFAULTS_FEATURES,
       targets: 'since 2000',
-      target_offset: 709,
+      target_offset: 720,
       target_limit: 1000,
     });
     expect(pageTokens(page.output)).toEqual([]);
     expect(page.structured).toMatchObject({ shown: 0, cap: 1000, truncated: false });
     expect(page.structured).not.toHaveProperty('nextOffset');
     expect(page.structured.offsetNotice).toBe(
-      'target_offset 709 is at or past the 709 targets in the query. Call again with a target_offset below 709, or omit it for the first page.',
+      'target_offset 720 is at or past the 720 targets in the query. Call again with a target_offset below 720, or omit it for the first page.',
     );
     expect(page.text[1]).toContain(`**Empty page:** ${page.structured.offsetNotice}`);
   });
@@ -1547,14 +1553,14 @@ describe('#27 — a failing row carries the support statement behind its verdict
     {
       feature: 'api.BarcodeDetector.detect',
       targets: 'chrome 120',
-      usage_percent: 0.2226,
+      usage_percent: 0.2664,
       fields: { verdict: 'partial', version_added: '88', partial: true },
       line: '(partial) · version_added 88 · partial true',
     },
     {
       feature: 'css.properties.font-smooth',
       targets: 'chrome 120',
-      usage_percent: 0.2226,
+      usage_percent: 0.2664,
       fields: {
         verdict: 'prefixed',
         version_added: '5',
@@ -1565,7 +1571,7 @@ describe('#27 — a failing row carries the support statement behind its verdict
     {
       feature: 'api.AudioTrack',
       targets: 'firefox 140',
-      usage_percent: 0.0614,
+      usage_percent: 0.015,
       fields: {
         verdict: 'flagged',
         version_added: '33',
@@ -1576,7 +1582,7 @@ describe('#27 — a failing row carries the support statement behind its verdict
     {
       feature: 'api.BatteryManager',
       targets: 'firefox 140',
-      usage_percent: 0.0614,
+      usage_percent: 0.015,
       fields: {
         verdict: 'removed',
         version_added: '43',
@@ -1633,7 +1639,7 @@ describe('#27 — a failing row carries the support statement behind its verdict
       expect(Object.keys(row).sort()).toEqual(TARGET_FIELDS);
     }
     expect(previewResult.text[0]).toContain(
-      '  - fails on firefox 140 → firefox 140 (preview_only) · 0.0614% usage\n',
+      '  - fails on firefox 140 → firefox 140 (preview_only) · 0.015% usage\n',
     );
   });
 });
@@ -1650,7 +1656,7 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '109',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 0.5603,
+          usage_percent: 0.5365,
         },
         {
           agent: 'op_mob',
@@ -1658,11 +1664,11 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '80',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 1.1586,
+          usage_percent: 1.0997,
         },
       ]);
       expect(page.text[0]).toContain(
-        '  - failing_ranges (whole query): chrome 109: 1 unsupported (0.5603% usage); op_mob 80: 1 unsupported (1.1586% usage)',
+        '  - failing_ranges (whole query): chrome 109: 1 unsupported (0.5365% usage); op_mob 80: 1 unsupported (1.0997% usage)',
       );
     }
     expectRangesMatchRows(pages, (await getTargetsService()).queryTokens('defaults'));
@@ -1718,7 +1724,7 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '18.4',
           count: 1,
           verdict: 'prefixed',
-          usage_percent: 0.0077,
+          usage_percent: 0.0075,
         },
         {
           agent: 'safari',
@@ -1726,10 +1732,10 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '17.0',
           count: 1,
           verdict: 'prefixed',
-          usage_percent: 0.0115,
+          usage_percent: 0.015,
         },
       ],
-      line: 'safari 18.4: 1 prefixed (0.0077% usage); safari 17.0: 1 prefixed (0.0115% usage)',
+      line: 'safari 18.4: 1 prefixed (0.0075% usage); safari 17.0: 1 prefixed (0.015% usage)',
     },
     {
       label: 'a run splits on a change of agent',
@@ -1742,7 +1748,7 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '120',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 0.2226,
+          usage_percent: 0.2664,
         },
         {
           agent: 'edge',
@@ -1750,10 +1756,10 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '120',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 0.0691,
+          usage_percent: 0.1088,
         },
       ],
-      line: 'chrome 120: 1 unsupported (0.2226% usage); edge 120: 1 unsupported (0.0691% usage)',
+      line: 'chrome 120: 1 unsupported (0.2664% usage); edge 120: 1 unsupported (0.1088% usage)',
     },
     {
       label: 'one agent’s consecutive feature-level failures stay one run',
@@ -1766,10 +1772,10 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '125',
           count: 3,
           verdict: 'before_feature_support',
-          usage_percent: 0.0652,
+          usage_percent: 0.0976,
         },
       ],
-      line: 'chrome 127 to 125: 3 before_feature_support (0.0652% usage)',
+      line: 'chrome 127 to 125: 3 before_feature_support (0.0976% usage)',
     },
   ])('$label', async ({ feature, targets, ranges, line }) => {
     const pages = await walk([feature], targets, 10);
@@ -1789,7 +1795,7 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
         oldest: '118',
         count: 3,
         verdict: 'unsupported',
-        usage_percent: 0.568,
+        usage_percent: 0.6378,
       },
     ]);
 
@@ -1819,7 +1825,7 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '120',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 0.2226,
+          usage_percent: 0.2664,
         },
         {
           agent: 'chrome',
@@ -1827,11 +1833,11 @@ describe('#28 — failing_ranges summarizes every failing target across the whol
           oldest: '118',
           count: 1,
           verdict: 'unsupported',
-          usage_percent: 0.1996,
+          usage_percent: 0.1351,
         },
       ]);
       expect(text[0]).toContain(
-        '  - failing_ranges (whole query): chrome 120: 1 unsupported (0.2226% usage); chrome 118: 1 unsupported (0.1996% usage)',
+        '  - failing_ranges (whole query): chrome 120: 1 unsupported (0.2664% usage); chrome 118: 1 unsupported (0.1351% usage)',
       );
     } finally {
       spy.mockRestore();

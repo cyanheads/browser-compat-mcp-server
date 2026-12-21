@@ -1,7 +1,7 @@
 /**
  * @fileoverview Tool answering ship-or-not across up to 20 web features at
  * once: Baseline state and date, the limiting browser, deprecation and
- * discouragement flags, and the global traffic share each feature excludes.
+ * discouragement flags, and the traffic share each feature excludes.
  * @module mcp-server/tools/definitions/browsercompat-check-baseline
  */
 
@@ -15,7 +15,11 @@ import {
   getDataVersion,
   renderDataVersion,
 } from '@/services/data-version/data-version-service.js';
-import { CANIUSE_ATTRIBUTION, getTargetsService } from '@/services/targets/targets-service.js';
+import {
+  CANIUSE_ATTRIBUTION,
+  getTargetsService,
+  usageAudience,
+} from '@/services/targets/targets-service.js';
 import { markdownText } from '@/utils/markdown-text.js';
 import {
   BaselineSchema,
@@ -29,11 +33,9 @@ import {
   formatOmittedFeatures,
   LimitingBrowserSchema,
   ResolvedAsSchema,
+  UNKNOWN_REGION,
+  UsageRegionSchema,
 } from './compat-shapes.js';
-
-/** What the usage figure is a share of, stated on every result that carries one. */
-const USAGE_SOURCE =
-  'Feature-level caniuse figure; reported for a BCD key only when it is the feature’s sole declared compat key. Percentage points of global traffic; untracked traffic is unknown.';
 
 /** A BCD key segment spelled with a vendor prefix, such as `-webkit-text-stroke`. */
 const VENDOR_PREFIXED_SEGMENT = /^-(?:webkit|moz|ms|o)-/;
@@ -87,13 +89,13 @@ const ResultSchema = z.object({
     .number()
     .optional()
     .describe(
-      'Feature-level percentage points of global traffic excluded: browser versions where caniuse records no support that works by default, so partial, prefix-required, flag-gated, and unknown support all count as excluded. For a feature whose compat keys all name a vendor-prefixed identifier, such as -webkit-text-stroke, prefix-required support counts as supported. A resolved BCD key receives the figure only when it is the feature’s sole declared compat key. Absent without caniuse data — never zero in that case.',
+      'Feature-level percentage points of traffic globally or in usage_region excluded: browser versions where caniuse records no support that works by default, so partial, prefix-required, flag-gated, and unknown support all count as excluded. For a feature whose compat keys all name a vendor-prefixed identifier, such as -webkit-text-stroke, prefix-required support counts as supported. A resolved BCD key receives the figure only when it is the feature’s sole declared compat key. Absent without caniuse data — never zero in that case.',
     ),
   usage_percent_prefixed: z
     .number()
     .optional()
     .describe(
-      'Of usage_percent_excluded, the percentage points of global traffic where the feature works only with a vendor prefix; writing the prefixed form recovers this share. Present whenever usage_percent_excluded is, and never larger.',
+      'Of usage_percent_excluded, the percentage points of traffic globally or in usage_region where the feature works only with a vendor prefix; writing the prefixed form recovers this share. Present whenever usage_percent_excluded is, and never larger.',
     ),
   usage_source: z
     .string()
@@ -117,7 +119,7 @@ const ResultSchema = z.object({
 
 export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
   description:
-    'Check whether web features are safe to ship: Baseline state and the date it crossed, the browser and version that limits support, whether the feature is deprecated or discouraged, and the percentage points of global traffic that requiring it would exclude. Evaluates up to 20 BCD keys or web-features ids per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call.',
+    'Check whether web features are safe to ship: Baseline state and the date it crossed, the browser and version that limits support, whether the feature is deprecated or discouraged, and the percentage points of traffic that requiring it would exclude, globally or in usage_region. Evaluates up to 20 BCD keys or web-features ids per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -128,15 +130,22 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       .describe(
         'Entries to check, each a browser-compat-data key such as css.selectors.has or a web-features id such as has, 1 to 200 characters. The first 20 are evaluated per call; up to 100 are accepted, and entries past the 20th are returned unevaluated in omitted_features. More than 100 entries, or an empty or longer entry anywhere in the list, is rejected against this schema; a whitespace-only entry anywhere returns invalid_feature_input. Call browsercompat_search_features first for any entry whose key you do not already know.',
       ),
+    usage_region: z
+      .string()
+      .optional()
+      .describe(
+        'Audience for excluded and prefix-required traffic. Use a bundled country code such as CN or an alt-xx code such as alt-as. The default is global traffic. This does not change Baseline status.',
+      ),
     resolve: z
       .boolean()
       .default(false)
       .describe(
-        'When true, an entry that is neither a key nor an id falls back to the search index, such as "Container queries (size)" or "Element.prototype.animate". Its best exact matches are accepted only when they name one feature: a single key resolves to that key, several keys of one web-features feature resolve to the feature with its feature-level Baseline and compat_keys, and matches spanning two features are a miss. Off by default so a typo returns a miss you can correct.',
+        'When true, an entry that is neither a key nor an id falls back to the search index, such as "Container queries (size)" or "Element.prototype.animate". Its best exact matches are accepted only when they name one feature: a single key resolves to that key, several keys of one web-features feature resolve to the feature with its feature-level Baseline and compat_keys, and matches spanning two features are a miss. Off by default so a typo returns a miss you can correct. If an exact match would resolve the entry, the miss suggests it and how to retry.',
       ),
   }),
 
   output: z.object({
+    usage_region: UsageRegionSchema,
     results: z
       .array(ResultSchema.describe('One result per evaluated entry, in input order.'))
       .describe(
@@ -175,6 +184,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
   },
 
   errors: [
+    UNKNOWN_REGION,
     {
       reason: 'invalid_feature_input',
       code: JsonRpcErrorCode.ValidationError,
@@ -202,6 +212,9 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       getTargetsService(),
     ]);
 
+    const regionalUsage =
+      input.usage_region === undefined ? undefined : targets.regionalUsage(input.usage_region);
+    const usageSource = `Feature-level caniuse figure; reported for a BCD key only when it is the feature’s sole declared compat key. Percentage points of ${usageAudience(regionalUsage?.region)}; untracked traffic is unknown.`;
     const evaluated = input.features.slice(0, FEATURES_PER_CALL);
     const omitted = input.features.slice(FEATURES_PER_CALL);
     const results: z.infer<typeof ResultSchema>[] = [];
@@ -258,6 +271,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
           ? undefined
           : targets.excludedUsage(baseline.caniuseIds(featureId), {
               spelledWithPrefix: spelledWithPrefix(featureKeys),
+              ...(regionalUsage && { cells: regionalUsage.cells }),
             });
       if (usage !== undefined) anyUsage = true;
 
@@ -278,17 +292,17 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
           : {
               usage_percent_excluded: usage.excludedPercent,
               usage_percent_prefixed: usage.prefixedPercent,
-              usage_source: USAGE_SOURCE,
+              usage_source: usageSource,
             }),
         ...(compatKeys === undefined ? {} : batchCompatKeys(compatKeys)),
       });
     }
 
     ctx.enrich.total(results.length);
-    if (anyUsage) ctx.enrich({ attribution: CANIUSE_ATTRIBUTION });
+    if (anyUsage) ctx.enrich({ attribution: regionalUsage?.attribution ?? CANIUSE_ATTRIBUTION });
     if (unresolved.length > 0) {
       ctx.enrich({
-        unresolvedNotice: `${unresolved.length} of ${results.length} entries did not resolve: ${unresolved.join(', ')}. Call browsercompat_search_features with a plain-language name to find the right key.`,
+        unresolvedNotice: `${unresolved.length} of ${results.length} entries did not resolve: ${unresolved.join(', ')}. See the guidance for each entry.`,
       });
     }
 
@@ -304,6 +318,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
 
     return {
       results,
+      ...(regionalUsage && { usage_region: regionalUsage.region }),
       ...(omitted.length === 0 ? {} : { omitted_features: omitted }),
       all_widely_available: allWidelyAvailable,
     };
@@ -312,6 +327,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
   format: (result) => {
     const lines = [`# Baseline check — ${result.results.length} features`];
     lines.push(`**all_widely_available:** ${result.all_widely_available}`);
+    if (result.usage_region) lines.push(`**usage_region:** ${result.usage_region}`);
     for (const item of result.results) {
       lines.push('');
       lines.push(`## ${markdownText(item.name ?? item.input)}`);

@@ -399,14 +399,14 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       failing: [
         {
           ...SPANS_15,
-          usage_percent: 0.0094,
+          usage_percent: 0.008,
           bcd_version: '15.1',
           verdict: 'removed',
           version_added: '11',
           version_removed: '15.1',
         },
       ],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1 · 0.0094% usage',
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed 15.1 · 0.008% usage',
     },
     {
       label: 'a removal and reintroduction inside samsung 5.0-5.4 (BCD 5.0, 5.2, 5.4) fails at 5.2',
@@ -430,8 +430,8 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       feature: 'api.Addition',
       targets: 'ios_saf 15.1',
       verdict: 'fails',
-      failing: [{ ...SPANS_15, bcd_version: '15', verdict: 'unsupported', usage_percent: 0.0094 }],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (unsupported) · 0.0094% usage',
+      failing: [{ ...SPANS_15, bcd_version: '15', verdict: 'unsupported', usage_percent: 0.008 }],
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (unsupported) · 0.008% usage',
     },
     {
       label: 'a ≤15.1 removal, unknown at 15, fails as removed at 15.1',
@@ -441,14 +441,14 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
       failing: [
         {
           ...SPANS_15,
-          usage_percent: 0.0094,
+          usage_percent: 0.008,
           bcd_version: '15.1',
           verdict: 'removed',
           version_added: '11',
           version_removed: '≤15.1',
         },
       ],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed ≤15.1 · 0.0094% usage',
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15.1 (removed) · version_added 11 · version_removed ≤15.1 · 0.008% usage',
     },
     {
       label: 'support throughout clears',
@@ -467,10 +467,10 @@ describe('#38 grouped-token boundaries — every release a token spans is judged
           ...SPANS_15,
           bcd_version: '15',
           verdict: 'before_feature_support',
-          usage_percent: 0.0094,
+          usage_percent: 0.008,
         },
       ],
-      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (before_feature_support) · 0.0094% usage',
+      line: '  - fails on ios_saf 15.0-15.1 → safari_ios 15 (before_feature_support) · 0.008% usage',
     },
   ])('$label', async ({ feature, targets, verdict, failing, line }) => {
     const result = await runToolContract(browsercompatCompareSupport, {

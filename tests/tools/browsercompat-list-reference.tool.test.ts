@@ -17,7 +17,7 @@ describe('browsercompat_list_reference — bcd_namespaces', () => {
     expect(result.topic).toBe('bcd_namespaces');
     expect(result.entries).toHaveLength(12);
     const api = result.entries.find((e) => e.id === 'api');
-    expect(api).toMatchObject({ label: 'Web APIs', count: 10_421 });
+    expect(api).toMatchObject({ label: 'Web APIs', count: 10_626 });
     expect(api?.detail).toContain('api.');
   });
 
@@ -30,7 +30,7 @@ describe('browsercompat_list_reference — bcd_namespaces', () => {
     const blocks = browsercompatListReference.format?.(result);
     const text = (blocks?.[0] as { text: string } | undefined)?.text;
     expect(text).toContain('## api — Web APIs');
-    expect(text).toContain('- count: 10421');
+    expect(text).toContain('- count: 10626');
   });
 });
 
@@ -113,7 +113,7 @@ describe('browsercompat_list_reference — browserslist_agents', () => {
 });
 
 describe('browsercompat_list_reference — baseline_states (D28)', () => {
-  it('reports the per-BCD-key split, summing to all 21,223 leaves', async () => {
+  it('reports the per-BCD-key split, summing to all 21,477 leaves', async () => {
     const ctx = createMockContext();
     const result = await browsercompatListReference.handler(
       browsercompatListReference.input.parse({ topic: 'baseline_states' }),
@@ -121,9 +121,9 @@ describe('browsercompat_list_reference — baseline_states (D28)', () => {
     );
     expect(result.entries).toHaveLength(4);
     const counts = Object.fromEntries(result.entries.map((e) => [e.id, e.count]));
-    expect(counts).toEqual({ widely: 9_116, newly: 1_451, limited: 5_584, not_mapped: 5_072 });
+    expect(counts).toEqual({ widely: 9_140, newly: 1_852, limited: 5_441, not_mapped: 5_044 });
     const total = Object.values(counts).reduce((a, b) => (a ?? 0) + (b ?? 0), 0);
-    expect(total).toBe(21_223);
+    expect(total).toBe(21_477);
   });
 
   it('maps_from carries the raw web-features value, null only for not_mapped', async () => {
@@ -138,13 +138,13 @@ describe('browsercompat_list_reference — baseline_states (D28)', () => {
 });
 
 describe('browsercompat_list_reference — groups and snapshots', () => {
-  it('lists 106 groups, sorted by id', async () => {
+  it('lists 107 groups, sorted by id', async () => {
     const ctx = createMockContext();
     const result = await browsercompatListReference.handler(
       browsercompatListReference.input.parse({ topic: 'groups' }),
       ctx,
     );
-    expect(result.entries).toHaveLength(106);
+    expect(result.entries).toHaveLength(107);
     const ids = result.entries.map((e) => e.id);
     expect(ids).toEqual([...ids].sort());
   });
@@ -197,6 +197,6 @@ describe('browsercompat_list_reference — enrichment', () => {
       browsercompatListReference.input.parse({ topic: 'groups' }),
       ctx,
     );
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.14' });
   });
 });

@@ -35,6 +35,8 @@ import {
   formatStatementParts,
   ResolvedAsSchema,
   STATEMENT_FIELDS,
+  UNKNOWN_REGION,
+  UsageRegionSchema,
 } from './compat-shapes.js';
 
 /**
@@ -269,7 +271,7 @@ const tokenOf = (target: { agent: string; version_token: string }) =>
 
 export const browsercompatCompareSupport = tool('browsercompat_compare_support', {
   description:
-    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the failing targets grouped into runs in failing_ranges, and counts and traffic coverage for evaluated, unchecked, and failing targets. Coverage is global unless usage_region selects a bundled region. The target rows behind those numbers cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and verdicts, coverage, and totals stay identical on every page. Failing rows include the prefix, alternative name, or flag behind the verdict when applicable. A feature clears only when every target was evaluated and supports it. A query with unchecked targets and no failure is inconclusive. A BCD key is judged on its own per-browser or runtime support. A web-features id spanning several keys, such as grid, is judged on feature-level support in Baseline core browsers; other targets are unchecked.',
+    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the failing targets grouped into runs in failing_ranges, and counts and traffic coverage for evaluated, unchecked, and failing targets. Coverage is global unless usage_region selects a bundled region. The target rows behind those numbers cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and verdicts, coverage, and totals stay identical on every page. Failing rows include the prefix, alternative name, or flag behind the verdict when applicable. A feature clears only when every target was evaluated and supports it. A query with unchecked targets and no failure is inconclusive. The bundled defaults query includes browsers without compatibility data, so it cannot clear. A known failure still yields fails. A BCD key is judged on its own per-browser or runtime support. A web-features id spanning several keys, such as grid, is judged on feature-level support in Baseline core browsers; other targets are unchecked.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -297,7 +299,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       .boolean()
       .default(false)
       .describe(
-        'When true, an entry that is neither a key nor an id falls back to the search index, such as "Container queries (size)" or "Element.prototype.animate". Its best exact matches are accepted only when they name one feature: a single key resolves to that key and is judged on it, several keys of one web-features feature resolve to the feature and are judged on its feature-level support with compat_keys, and matches spanning two features are a miss. Off by default so a typo returns a miss you can correct rather than a confident answer about the wrong feature.',
+        'When true, an entry that is neither a key nor an id falls back to the search index, such as "Container queries (size)" or "Element.prototype.animate". Its best exact matches are accepted only when they name one feature: a single key resolves to that key and is judged on it, several keys of one web-features feature resolve to the feature and are judged on its feature-level support with compat_keys, and matches spanning two features are a miss. Off by default so a typo returns a miss you can correct rather than a confident answer about the wrong feature. If an exact match would resolve the entry, the miss suggests it and how to retry.',
       ),
     target_offset: z
       .number()
@@ -320,10 +322,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
 
   output: z.object({
     query_echo: z.string().describe('The targets query as the server parsed it.'),
-    usage_region: z
-      .string()
-      .optional()
-      .describe('Normalized audience code when requested. When omitted, usage figures are global.'),
+    usage_region: UsageRegionSchema,
     comparable_features: z
       .number()
       .int()
@@ -437,14 +436,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       recovery:
         'Widen the targets query so it selects at least one agent with compatibility data — call browsercompat_list_reference with topic browserslist_agents to see which agents do.',
     },
-    {
-      reason: 'unknown_region',
-      code: JsonRpcErrorCode.ValidationError,
-      when: 'usage_region is malformed or has no bundled caniuse usage data.',
-      recovery:
-        'Use a bundled country code such as CN or an alt-xx code such as alt-as, or omit usage_region for global traffic.',
-      thrownBy: 'service',
-    },
+    UNKNOWN_REGION,
     {
       reason: 'invalid_feature_input',
       code: JsonRpcErrorCode.ValidationError,

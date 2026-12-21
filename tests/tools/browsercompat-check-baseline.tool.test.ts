@@ -40,7 +40,7 @@ describe('browsercompat_check_baseline — worked example', () => {
     expect(result.all_widely_available).toBe(false);
   });
 
-  it('has: widely, limiting_browser firefox 121, deprecated/experimental false, usage excluded 1.4843%', async () => {
+  it('has: widely, limiting_browser firefox 121, deprecated/experimental false, usage excluded 1.5012%', async () => {
     const { result } = await run(['has']);
     const has = result.results[0];
     expect(has).toMatchObject({
@@ -55,7 +55,7 @@ describe('browsercompat_check_baseline — worked example', () => {
       usage_source:
         'Feature-level caniuse figure; reported for a BCD key only when it is the feature’s sole declared compat key. Percentage points of global traffic; untracked traffic is unknown.',
     });
-    expect(has?.usage_percent_excluded).toBeCloseTo(1.4843, 3);
+    expect(has?.usage_percent_excluded).toBeCloseTo(1.5012, 3);
   });
 
   it('usage_source states the global population and unknown untracked traffic', async () => {
@@ -152,7 +152,7 @@ describe('browsercompat_check_baseline — all_widely_available (D30)', () => {
 describe('browsercompat_check_baseline — enrichment', () => {
   it('always echoes data_version and totalCount', async () => {
     const { ctx, result } = await run(['has', 'intersection-observer-v2']);
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.14' });
     expect(getEnrichment(ctx).totalCount).toBe(2);
     expect(result.results).toHaveLength(2);
   });
@@ -388,7 +388,7 @@ describe('browsercompat_check_baseline — compat_keys per result (#25)', () => 
     expect(output.results).toHaveLength(20);
     for (const item of output.results) {
       expect(item.compat_keys).toHaveLength(10);
-      expect(item.compat_keys_total).toBe(629);
+      expect(item.compat_keys_total).toBe(615);
     }
     expect(serializedBytes(result)).toBeLessThanOrEqual(40_000);
   });
@@ -403,8 +403,130 @@ describe('browsercompat_check_baseline — compat_keys per result (#25)', () => 
   });
 });
 
+describe('browsercompat_check_baseline — regional audiences (#51)', () => {
+  it.each([
+    [' cn ', 'CN', 15.4456, 94.3],
+    ['US', 'US', 0.7386, 96.2],
+    ['Alt-As', 'alt-as', 2.3115, 98.2],
+  ] as const)(
+    'weights has in %j and credits only the tracked share',
+    async (input, region, excluded, tracked) => {
+      const result = await runToolContract(browsercompatCheckBaseline, {
+        features: ['css.selectors.has'],
+        usage_region: input,
+      });
+      const audience = `traffic in ${region}`;
+      expect(result.structuredContent).toMatchObject({
+        usage_region: region,
+        all_widely_available: true,
+        results: [
+          {
+            baseline: { state: 'widely' },
+            usage_percent_excluded: excluded,
+            usage_percent_prefixed: 0,
+            usage_source: expect.stringContaining(audience),
+          },
+        ],
+        attribution: expect.stringContaining(`tracks ~${tracked}% of ${audience}`),
+      });
+      const text = textOf(result);
+      expect(text).toContain(`**usage_region:** ${region}`);
+      expect(text).toContain(`**usage_percent_excluded:** ${excluded}%`);
+      expect(text).toContain(`**usage_percent_prefixed:** 0%`);
+      expect(text).toContain(`Percentage points of ${audience}`);
+      expect(text).toContain(`tracks \\~${tracked}% of ${audience}`);
+      expect(text).toContain('untracked and unknown');
+      expect(text).not.toContain('global traffic');
+    },
+  );
+
+  it('keeps prefix, feature scope and batch rules under regional weighting', async () => {
+    const result = await runToolContract(browsercompatCheckBaseline, {
+      features: [
+        'user-select',
+        'text-stroke-fill',
+        'css.properties.user-select',
+        ...Array<string>(17).fill('nesting'),
+        'has',
+      ],
+      usage_region: 'CN',
+    });
+    const output = browsercompatCheckBaseline.output.parse(result.structuredContent);
+    expect(output.omitted_features).toEqual(['has']);
+    expect(output.results[0]).toMatchObject({
+      usage_percent_excluded: 19.8665,
+      usage_percent_prefixed: 19.8665,
+    });
+    expect(output.results[1]).toMatchObject({
+      usage_percent_excluded: 4.818,
+      usage_percent_prefixed: 0,
+    });
+    expect(output.results[2]).not.toHaveProperty('usage_percent_excluded');
+    expect(output.results[19]?.usage_percent_excluded).toBe(20.9459);
+    expect(textOf(result)).toContain('**usage_percent_prefixed:** 19.8665%');
+    expect(textOf(result)).toContain('**usage_percent_excluded:** 4.818%');
+  });
+
+  it('keeps Baseline but omits usage for a bundled region with no measured traffic', async () => {
+    const result = await runToolContract(browsercompatCheckBaseline, {
+      features: ['has'],
+      usage_region: 'cx',
+    });
+    expect(result.structuredContent).toMatchObject({
+      usage_region: 'CX',
+      all_widely_available: true,
+      results: [{ baseline: { state: 'widely' } }],
+    });
+    expect(result.structuredContent).not.toHaveProperty('results.0.usage_percent_excluded');
+    expect(result.structuredContent).not.toHaveProperty('results.0.usage_percent_prefixed');
+    expect(result.structuredContent).not.toHaveProperty('results.0.usage_source');
+    expect(result.structuredContent).not.toHaveProperty('attribution');
+    expect(textOf(result)).toContain('**usage_region:** CX');
+    expect(textOf(result)).not.toContain('usage_percent_');
+    expect(textOf(result)).not.toContain('Usage data');
+  });
+
+  it('echoes the region without attribution when no figure applies', async () => {
+    const result = await runToolContract(browsercompatCheckBaseline, {
+      features: ['css.properties.user-select', 'nope-xyz'],
+      usage_region: ' cn ',
+    });
+    expect(result.structuredContent).toHaveProperty('usage_region', 'CN');
+    expect(result.structuredContent).not.toHaveProperty('attribution');
+    expect(textOf(result)).toContain('**usage_region:** CN');
+    expect(textOf(result)).not.toContain('Usage data');
+    expect(textOf(result)).not.toContain('usage_percent_');
+  });
+
+  it.each(['', 'USA', 'ZZ', 'alt-xx'])(
+    'rejects region %j even without a usage figure',
+    async (usage_region) => {
+      const result = await runToolContract(browsercompatCheckBaseline, {
+        features: ['nope-xyz'],
+        usage_region,
+      });
+      expect(result.structuredContent).toMatchObject({
+        error: {
+          code: JsonRpcErrorCode.ValidationError,
+          data: { reason: 'unknown_region', recovery: { hint: expect.stringContaining('alt-as') } },
+        },
+      });
+      expect(textOf(result)).toContain('(reason unknown_region)');
+      expect(textOf(result)).toContain('alt-as');
+    },
+  );
+
+  it('omitting the region keeps global weights and wording, with no audience field', async () => {
+    const { result, output, text } = await contract(['has']);
+    expect(result.structuredContent).not.toHaveProperty('usage_region');
+    expect(output.results[0]?.usage_percent_excluded).toBe(1.5012);
+    expect(text).toContain('Percentage points of global traffic');
+    expect(text).not.toContain('usage_region');
+  });
+});
+
 describe('browsercompat_check_baseline — usage counts only default, unprefixed, enabled support (#39)', () => {
-  // Figures measured on caniuse-lite 1.0.30001828 and web-features 3.48.0.
+  // Figures measured on caniuse-lite 1.0.30001835 and web-features 3.51.0.
   const features = [
     'user-select',
     'backdrop-filter',
@@ -415,7 +537,7 @@ describe('browsercompat_check_baseline — usage counts only default, unprefixed
 
   it('excludes prefix-required support, except where every compat key is a prefixed name', async () => {
     const { output, text } = await contract(features);
-    const excluded = [16.3334, 1.9517, 1.9517, 0.1689, 1.4843];
+    const excluded = [16.229, 1.9233, 1.9233, 0.1688, 1.5012];
     expect(output.results.map((item) => item.usage_percent_excluded)).toEqual(excluded);
     const lines = text.split('\n');
     for (const value of excluded) expect(lines).toContain(`**usage_percent_excluded:** ${value}%`);
@@ -423,13 +545,13 @@ describe('browsercompat_check_baseline — usage counts only default, unprefixed
 
   it('usage_percent_prefixed carries the share the -webkit- form recovers, rendered after the excluded figure', async () => {
     const { output, text } = await contract(features);
-    const prefixed = [16.3334, 1.6329, 1.6329, 0, 0];
+    const prefixed = [16.229, 1.5879, 1.5879, 0, 0];
     expect(output.results.map((item) => item.usage_percent_prefixed)).toEqual(prefixed);
     for (const [excluded, share] of [
-      [16.3334, 16.3334],
-      [1.9517, 1.6329],
-      [0.1689, 0],
-      [1.4843, 0],
+      [16.229, 16.229],
+      [1.9233, 1.5879],
+      [0.1688, 0],
+      [1.5012, 0],
     ]) {
       expect(text).toContain(
         `**usage_percent_excluded:** ${excluded}%\n**usage_percent_prefixed:** ${share}%`,

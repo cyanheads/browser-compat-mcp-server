@@ -12,9 +12,9 @@ import { getBaselineService } from '@/services/baseline/baseline-service.js';
 import { BcdService, getBcdService } from '@/services/bcd/bcd-service.js';
 
 describe('BcdService — real bundled data', () => {
-  it('indexes 21,223 leaves across the 12 documented namespaces', async () => {
+  it('indexes 21,477 leaves across the 12 documented namespaces', async () => {
     const bcd = await getBcdService();
-    expect(bcd.leafCount).toBe(21_223);
+    expect(bcd.leafCount).toBe(21_477);
     expect([...bcd.namespaces]).toEqual([
       'api',
       'css',
@@ -29,9 +29,9 @@ describe('BcdService — real bundled data', () => {
       'webdriver',
       'webextensions',
     ]);
-    expect(bcd.namespaceLeafCount('api')).toBe(10_421);
-    expect(bcd.namespaceLeafCount('css')).toBe(4_454);
-    expect(bcd.namespaceLeafCount('webextensions')).toBe(2_107);
+    expect(bcd.namespaceLeafCount('api')).toBe(10_626);
+    expect(bcd.namespaceLeafCount('css')).toBe(4_476);
+    expect(bcd.namespaceLeafCount('webextensions')).toBe(2_115);
   });
 
   it('derives the reported browser set from type, never a hardcoded list (D8)', async () => {
@@ -500,24 +500,34 @@ describe('BcdService#supportRows', () => {
     });
   });
 
-  it('#27: css.properties.user-select [safari]: the winner sits mid-list, and the rest keep BCD order around it', async () => {
+  it('#27: css.properties.line-clamp [safari]: the winner sits mid-list, and the rest keep BCD order around it', async () => {
     const bcd = await getBcdService();
-    const leaf = bcd.leaf('css.properties.user-select')!;
+    const leaf = bcd.leaf('css.properties.line-clamp')!;
     expect(leaf.support.safari).toEqual([
-      { version_added: '27.3' },
-      { version_added: '3', prefix: '-webkit-' },
-      { version_added: '2', version_removed: '3', version_last: '2', prefix: '-khtml-' },
+      { version_added: 'preview' },
+      { version_added: '5', prefix: '-webkit-' },
+      {
+        version_added: '18.2',
+        version_removed: '18.4',
+        version_last: '18.3',
+        notes: 'Accidental exposure.',
+      },
     ]);
     const [row] = bcd.supportRows(leaf, ['safari']);
     expect(row).toEqual({
       browser_id: 'safari',
       browser_name: 'Safari',
       verdict: 'prefixed',
-      version_added: '3',
+      version_added: '5',
       prefix: '-webkit-',
       other_statements: [
-        { version_added: '27.3' },
-        { version_added: '2', version_removed: '3', version_last: '2', prefix: '-khtml-' },
+        { version_added: 'preview' },
+        {
+          version_added: '18.2',
+          version_removed: '18.4',
+          version_last: '18.3',
+          notes: ['Accidental exposure.'],
+        },
       ],
     });
   });
@@ -644,7 +654,7 @@ describe('BcdService#featureLimitingBrowser — web-features status.support (#26
   });
 
   it('is undefined while any core browser is unlisted', async () => {
-    expect(await limitingFor('anchor-positioning')).toBeUndefined();
+    expect(await limitingFor('customizable-select')).toBeUndefined();
     expect(await limitingFor('display-contents')).toBeUndefined();
   });
 
@@ -715,7 +725,7 @@ describe('BcdService#featureSupportAt — a target judged on web-features status
   });
 
   it('an unlisted core browser is no_feature_support at every release', async () => {
-    expect(await judge('anchor-positioning', 'firefox', '140')).toBe('no_feature_support');
+    expect(await judge('customizable-select', 'firefox', '140')).toBe('no_feature_support');
     expect(await judge('display-contents', 'safari_ios', '18.0')).toBe('no_feature_support');
   });
 

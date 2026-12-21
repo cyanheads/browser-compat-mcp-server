@@ -155,7 +155,7 @@ describe('browsercompat_search_features — enrichment', () => {
       limit: 2,
     });
     expect(response.structuredContent).toMatchObject({
-      totalCount: 358,
+      totalCount: 359,
       truncated: true,
       shown: 2,
       cap: 2,
@@ -164,7 +164,7 @@ describe('browsercompat_search_features — enrichment', () => {
     const text = response.content.map((block) => (block as { text: string }).text).join('\n');
     expect(text).toContain('# 2 matches');
     expect(text).toContain('**Filters:** namespace css');
-    expect(text).toContain('**358 total**');
+    expect(text).toContain('**359 total**');
     expect(text).toContain('**truncated:** true');
     expect(text).toContain('**shown:** 2');
     expect(text).toContain('**cap:** 2');
@@ -172,7 +172,7 @@ describe('browsercompat_search_features — enrichment', () => {
 
   it('always echoes data_version and totalCount (matches across every page)', async () => {
     const { ctx } = await run({ query: 'has', limit: 1 });
-    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.11' });
+    expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.14' });
     expect(typeof getEnrichment(ctx).totalCount).toBe('number');
   });
 });
@@ -214,8 +214,8 @@ describe('browsercompat_search_features — errors (invalid_query)', () => {
 describe('browsercompat_search_features — limit is the page size, up to 1000 (#40)', () => {
   /**
    * One assembled page, with the ranked keys it should hold read from the search
-   * index itself. Match counts are for BCD 8.1.11, web-features 3.48.0, and
-   * caniuse-lite 1.0.30001828: "has" 445, "a" 20,990.
+   * index itself. Match counts are for BCD 8.1.14, web-features 3.51.0, and
+   * caniuse-lite 1.0.30001835: "has" 454, "a" 21,322.
    */
   async function page(query: string, paging: { limit?: number; offset?: number }) {
     const response = await runToolContract(browsercompatSearchFeatures, { query, ...paging });
@@ -238,11 +238,11 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
 
   it('limit 51 on "has" returns 51 rows with shown, cap, and nextOffset 51, on both surfaces', async () => {
     const result = await page('has', { limit: 51 });
-    expect(result.total).toBe(445);
+    expect(result.total).toBe(454);
     expect(result.keys).toHaveLength(51);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).toMatchObject({
-      totalCount: 445,
+      totalCount: 454,
       truncated: true,
       shown: 51,
       cap: 51,
@@ -254,25 +254,25 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
     expect(result.text).toContain('**nextOffset:** 51');
   });
 
-  it('limit 1000 on "has" returns all 445 matches with no continuation, on both surfaces', async () => {
+  it('limit 1000 on "has" returns all 454 matches with no continuation, on both surfaces', async () => {
     const result = await page('has', { limit: 1000 });
-    expect(result.keys).toHaveLength(445);
+    expect(result.keys).toHaveLength(454);
     expect(result.keys).toEqual(result.expected);
-    expect(result.structured).toMatchObject({ totalCount: 445 });
+    expect(result.structured).toMatchObject({ totalCount: 454 });
     for (const field of ['truncated', 'shown', 'cap', 'nextOffset', 'offsetNotice']) {
       expect(result.structured).not.toHaveProperty(field);
     }
-    expect(result.headings).toBe(445);
-    expect(result.text).toContain('# 445 matches');
+    expect(result.headings).toBe(454);
+    expect(result.text).toContain('# 454 matches');
   });
 
   it('limit 1000 on "a" returns 1000 rows with nextOffset 1000, on both surfaces', async () => {
     const result = await page('a', { limit: 1000 });
-    expect(result.total).toBe(20_990);
+    expect(result.total).toBe(21_322);
     expect(result.keys).toHaveLength(1000);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).toMatchObject({
-      totalCount: 20_990,
+      totalCount: 21_322,
       truncated: true,
       shown: 1000,
       cap: 1000,
@@ -284,24 +284,24 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
 
   it('a last short page at limit 1000 returns the remainder with no continuation', async () => {
     const result = await page('has', { limit: 1000, offset: 400 });
-    expect(result.keys).toHaveLength(45);
+    expect(result.keys).toHaveLength(54);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).not.toHaveProperty('nextOffset');
     expect(result.structured).not.toHaveProperty('truncated');
-    expect(result.headings).toBe(45);
+    expect(result.headings).toBe(54);
   });
 
   it('an offset at the end at limit 1000 returns no rows and the offset notice, on both surfaces', async () => {
-    const result = await page('has', { limit: 1000, offset: 445 });
+    const result = await page('has', { limit: 1000, offset: 454 });
     expect(result.keys).toEqual([]);
     expect(result.structured).toMatchObject({
-      totalCount: 445,
+      totalCount: 454,
       offsetNotice:
-        'offset 445 is at or past totalCount 445. Re-run with an offset below 445, or omit offset for the first page.',
+        'offset 454 is at or past totalCount 454. Re-run with an offset below 454, or omit offset for the first page.',
     });
     expect(result.structured).not.toHaveProperty('nextOffset');
     expect(result.text).toContain('# 0 matches');
-    expect(result.text).toContain('**Past the end:** offset 445 is at or past totalCount 445.');
+    expect(result.text).toContain('**Past the end:** offset 454 is at or past totalCount 454.');
   });
 
   it('an omitted limit returns a page of 10', async () => {
@@ -347,17 +347,17 @@ function contentText(response: Awaited<ReturnType<typeof runToolContract>>): str
 }
 
 describe('browsercompat_search_features — offset paging', () => {
-  it('pages "display" in css across every page to the end: 358 distinct rows equal to the full ranking', async () => {
+  it('pages "display" in css across every page to the end: 359 distinct rows equal to the full ranking', async () => {
     const full = (await getSearchService()).rank('display', { namespace: 'css' });
-    expect(full).toHaveLength(358);
+    expect(full).toHaveLength(359);
 
     const seen: string[] = [];
     const nextOffsets: (number | undefined)[] = [];
-    for (let offset = 0; offset < 358; offset += 50) {
+    for (let offset = 0; offset < 359; offset += 50) {
       const { ctx, result } = await run({ query: 'display', namespace: 'css', limit: 50, offset });
       const enrichment = getEnrichment(ctx);
-      const remaining = 358 - offset - result.results.length;
-      expect(enrichment.totalCount).toBe(358);
+      const remaining = 359 - offset - result.results.length;
+      expect(enrichment.totalCount).toBe(359);
       expect(enrichment.shown).toBe(remaining > 0 ? result.results.length : undefined);
       expect(enrichment.truncated).toBe(remaining > 0 ? true : undefined);
       nextOffsets.push(enrichment.nextOffset as number | undefined);
@@ -365,7 +365,7 @@ describe('browsercompat_search_features — offset paging', () => {
     }
 
     expect(nextOffsets).toEqual([50, 100, 150, 200, 250, 300, 350, undefined]);
-    expect(new Set(seen).size).toBe(358);
+    expect(new Set(seen).size).toBe(359);
     expect(seen).toEqual(full.map((hit) => hit.row.bcd_key ?? hit.row.baseline_id));
   });
 
@@ -376,8 +376,8 @@ describe('browsercompat_search_features — offset paging', () => {
       limit: 50,
       offset: 350,
     });
-    expect(result.results).toHaveLength(8);
-    expect(getEnrichment(ctx)).toMatchObject({ totalCount: 358 });
+    expect(result.results).toHaveLength(9);
+    expect(getEnrichment(ctx)).toMatchObject({ totalCount: 359 });
     expect(getEnrichment(ctx).truncated).toBeUndefined();
     expect(getEnrichment(ctx).nextOffset).toBeUndefined();
   });
@@ -396,13 +396,13 @@ describe('browsercompat_search_features — offset paging', () => {
   });
 
   it('an offset at or past the end returns no results and a notice naming totalCount', async () => {
-    for (const offset of [358, 1000]) {
+    for (const offset of [359, 1000]) {
       const { ctx, result } = await run({ query: 'display', namespace: 'css', offset });
       expect(result.results).toEqual([]);
       const enrichment = getEnrichment(ctx);
-      expect(enrichment.totalCount).toBe(358);
+      expect(enrichment.totalCount).toBe(359);
       expect(enrichment.offsetNotice).toBe(
-        `offset ${offset} is at or past totalCount 358. Re-run with an offset below 358, or omit offset for the first page.`,
+        `offset ${offset} is at or past totalCount 359. Re-run with an offset below 359, or omit offset for the first page.`,
       );
       expect(enrichment.noMatchNotice).toBeUndefined();
       expect(enrichment.nextOffset).toBeUndefined();
@@ -423,7 +423,7 @@ describe('browsercompat_search_features — offset paging', () => {
       limit: 50,
       offset: 50,
     });
-    expect(paged.structuredContent).toMatchObject({ nextOffset: 100, totalCount: 358 });
+    expect(paged.structuredContent).toMatchObject({ nextOffset: 100, totalCount: 359 });
     expect(contentText(paged)).toContain('**nextOffset:** 100');
 
     const past = await runToolContract(browsercompatSearchFeatures, {
@@ -431,7 +431,7 @@ describe('browsercompat_search_features — offset paging', () => {
       namespace: 'css',
       offset: 400,
     });
-    expect(past.structuredContent).toMatchObject({ results: [], totalCount: 358 });
+    expect(past.structuredContent).toMatchObject({ results: [], totalCount: 359 });
     expect(contentText(past)).toContain('# 0 matches');
     expect(contentText(past)).toContain('offset 400');
   });
@@ -540,6 +540,26 @@ describe('browsercompat_search_features — group and snapshot filters', () => {
 });
 
 describe('browsercompat_search_features — notations and tag-shaped queries', () => {
+  it.each([
+    ['nesting', 'css.selectors.nesting', 'baseline_id'],
+    ['popover', 'html.global_attributes.popover', 'baseline_id'],
+    ['<dialog>', 'html.elements.dialog', 'name'],
+    ['@starting-style', 'css.at-rules.starting-style', 'name'],
+    ['api.ToggleEvent', 'api.ToggleEvent', 'bcd_key'],
+  ])('leads with the named key for %s on both surfaces', async (query, bcd_key, matched_on) => {
+    const response = await runToolContract(browsercompatSearchFeatures, { query, limit: 1 });
+    expect(response.structuredContent).toMatchObject({ results: [{ bcd_key, matched_on }] });
+    expect(contentText(response)).toContain(`bcd_key ${bcd_key}`);
+    expect(contentText(response)).toContain(`**matched_on:** ${matched_on}`);
+  });
+
+  it('keeps reflection on the next page and first under the API filter', async () => {
+    for (const filter of [{ offset: 1 }, { namespace: 'api' }]) {
+      const { result } = await run({ query: 'popover', ...filter });
+      expect(result.results[0]?.bcd_key).toBe('api.HTMLElement.popover');
+    }
+  });
+
   it('"element.animate" returns api.Element.animate first as path_suffix on both surfaces', async () => {
     const response = await runToolContract(browsercompatSearchFeatures, {
       query: 'element.animate',
