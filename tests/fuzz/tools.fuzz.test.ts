@@ -10,7 +10,7 @@ import type { AnyToolDefinition } from '@cyanheads/mcp-ts-core';
 import { runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { fuzzTool } from '@cyanheads/mcp-ts-core/testing/fuzz';
 import browserslist from 'browserslist';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { browsercompatCheckBaseline } from '@/mcp-server/tools/definitions/browsercompat-check-baseline.tool.js';
 import { browsercompatCompareSupport } from '@/mcp-server/tools/definitions/browsercompat-compare-support.tool.js';
@@ -18,6 +18,8 @@ import { browsercompatGetFeature } from '@/mcp-server/tools/definitions/browserc
 import { browsercompatListReference } from '@/mcp-server/tools/definitions/browsercompat-list-reference.tool.js';
 import { browsercompatSearchFeatures } from '@/mcp-server/tools/definitions/browsercompat-search-features.tool.js';
 import { resolveFeature } from '@/services/baseline/feature-resolver.js';
+import { getDataVersion } from '@/services/data-version/data-version-service.js';
+import { getSearchService } from '@/services/search/search-service.js';
 import { getTargetsService } from '@/services/targets/targets-service.js';
 
 /**
@@ -33,6 +35,9 @@ const TOOLS: AnyToolDefinition[] = [
   browsercompatCompareSupport,
 ];
 
+// Match server startup so the first generated input doesn't pay for indexing every dataset.
+await Promise.all([getSearchService(), getDataVersion()]);
+
 describe.each(TOOLS.map((def) => [def.name, def] as const))('%s — fuzz', (_name, def) => {
   it('survives valid, adversarial, and wrong-type inputs without crashing or leaking', async () => {
     const report = await fuzzTool(def, { numRuns: 25, numAdversarial: 20, seed: 20260919 });
@@ -46,7 +51,7 @@ describe.each(TOOLS.map((def) => [def.name, def] as const))('%s — fuzz', (_nam
 
 it('keeps direct-child page totals and continuations coherent across generated offsets', async () => {
   await fc.assert(
-    fc.asyncProperty(fc.integer({ min: 0, max: 1000 }), async (subkeys_offset) => {
+    fc.property(fc.integer({ min: 0, max: 1000 }), async (subkeys_offset) => {
       const result = await runToolContract(browsercompatGetFeature, {
         feature: 'api.Element',
         subkeys_offset,
@@ -78,7 +83,7 @@ it('keeps compat_keys pages, totals, and continuations coherent across generated
   expect([...owned.values()].map((keys) => keys.length)).toEqual([615, 83, 10, 0]);
 
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.constantFrom(...FEATURES),
       fc.integer({ min: 0, max: 1000 }),
       async (feature, compat_keys_offset) => {
@@ -145,7 +150,7 @@ it('keeps target pages, continuations, and whole-query answers coherent across g
   );
 
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.integer({ min: 0, max: total + 20 }),
       fc.oneof(fc.integer({ min: 1, max: 10 }), fc.integer({ min: 11, max: 1000 })),
       async (target_offset, target_limit) => {
@@ -218,7 +223,7 @@ it('keeps failing_ranges identical on every page and equal to the failing rows a
   let runsSeen = 0;
 
   await fc.assert(
-    fc.asyncProperty(
+    fc.property(
       fc.subarray(POOL, { minLength: 1, maxLength: 4 }),
       fc.constantFrom(...QUERIES),
       fc.integer({ min: 3, max: 10 }),

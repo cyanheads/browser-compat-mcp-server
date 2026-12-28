@@ -9,7 +9,7 @@ attribution those datasets require.
 | `@mdn/browser-compat-data` | ^8.1.14 | CC0-1.0 | https://github.com/mdn/browser-compat-data |
 | `web-features` | ^3.51.0 | Apache-2.0 | https://github.com/web-platform-dx/web-features |
 | `caniuse-lite` | ^1.0.30001835 | CC-BY-4.0 | https://github.com/browserslist/caniuse-lite |
-| `browserslist` | ^4.29.6 | MIT | https://github.com/browserslist/browserslist |
+| `browserslist` | ^4.30.0 | MIT | https://github.com/browserslist/browserslist |
 
 Every tool response echoes the exact version of each dataset it answered from, under
 `data_version`.

@@ -19,7 +19,7 @@ describe('getDataVersion', () => {
       bcd_generated: '2026-12-17T13:17:50.108Z',
       web_features: '3.51.0',
       caniuse_lite: '1.0.30001835',
-      browserslist: '4.29.6',
+      browserslist: '4.30.0',
     });
   });
 

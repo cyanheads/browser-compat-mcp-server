@@ -118,15 +118,15 @@ describe('browsercompat_compare_support — Node.js targets', () => {
     expect(
       output.targets_resolved.map(({ version_token, bcd_version }) => [version_token, bcd_version]),
     ).toEqual([
-      ['24.22.0', '24.11.0'],
-      ['22.23.0', '22.3.0'],
+      ['24.24.0', '24.11.0'],
+      ['22.24.0', '22.3.0'],
     ]);
     expect(output.unchecked_targets).toEqual([
-      { agent: 'node', version_token: '26.13.0', reason: 'unknown_version', usage_percent: 0 },
+      { agent: 'node', version_token: '26.15.0', reason: 'unknown_version', usage_percent: 0 },
     ]);
     expect(output.results[0]?.verdict).toBe('inconclusive');
-    expect(text).toContain('| node 26.13.0 | unknown_version |');
-    expect(text).toContain('| node 24.22.0 | nodejs 24.11.0');
+    expect(text).toContain('| node 26.15.0 | unknown_version |');
+    expect(text).toContain('| node 24.24.0 | nodejs 24.11.0');
   });
 });
 
@@ -187,8 +187,19 @@ describe('browsercompat_compare_support — target versions beyond BCD', () => {
       expect(past.text).not.toContain('| samsung 20-999 | unknown_version |');
     },
   );
+});
+
+describe('browsercompat_compare_support — Browserslist queries', () => {
+  it('maps an Electron major to its Chrome release', async () => {
+    const { output, text } = await compare([ARRAY_FROM_ASYNC], 'electron 30');
+    expect(output.targets_resolved).toMatchObject([{ agent: 'chrome', version_token: '124' }]);
+    expect(text).toContain('| chrome 124 | chrome 124');
+  });
 
   it.each([
+    ['since 2024-02-30', 'invalid_target_query', 'self-contained'],
+    ['last 0 versions', 'no_targets_resolved', 'browserslist_agents'],
+    ['last 0 chrome versions', 'no_targets_resolved', 'browserslist_agents'],
     ['node 999', 'invalid_target_query', 'self-contained'],
     ['node >= 999', 'no_targets_resolved', 'browserslist_agents'],
     ['op_mini all', 'no_targets_resolved', 'browserslist_agents'],
