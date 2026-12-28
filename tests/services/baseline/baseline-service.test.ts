@@ -7,7 +7,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getBaselineService } from '@/services/baseline/baseline-service.js';
+import { BaselineService, getBaselineService } from '@/services/baseline/baseline-service.js';
+import type { WebFeatureStatus } from '@/services/baseline/types.js';
 
 describe('BaselineService — identity and lookups', () => {
   it('has() is true for a feature, a moved entry, and a split entry alike', async () => {
@@ -93,13 +94,90 @@ describe('BaselineService#keyOwner / baselineForKey — the by_compat_key author
   });
 });
 
+describe('BaselineService — expected wide availability', () => {
+  const project = (status: WebFeatureStatus) =>
+    new BaselineService(
+      {
+        sample: {
+          kind: 'feature',
+          name: 'Sample',
+          description: '',
+          description_html: '',
+          spec: [],
+          status,
+        },
+      },
+      {},
+      {},
+      {},
+    ).baselineForFeature('sample');
+
+  it('clamps bounded month ends in leap and ordinary years, without promoting the state', () => {
+    for (const [since_date, expected_high_date] of [
+      ['≤2025-08-31', '≤2028-02-29'],
+      ['≤2020-08-31', '≤2023-02-28'],
+    ] as const) {
+      expect(project({ baseline: 'low', baseline_low_date: since_date })).toStrictEqual({
+        state: 'newly',
+        since_date,
+        expected_high_date,
+        date_is_upper_bound: true,
+      });
+    }
+    expect(project({ baseline: 'low' })).toStrictEqual({ state: 'newly' });
+    expect(project({ baseline: false, baseline_low_date: '2020-01-01' })).not.toHaveProperty(
+      'expected_high_date',
+    );
+  });
+
+  it('reproduces every recorded high date from the feature or key’s own low date', async () => {
+    const baseline = await getBaselineService();
+    let checked = 0;
+    const mismatches: string[] = [];
+    for (const [id, feature] of Object.entries(baseline.features)) {
+      if (feature.kind !== 'feature') continue;
+      for (const [name, status] of Object.entries({
+        [id]: feature.status,
+        ...feature.status.by_compat_key,
+      })) {
+        if (status.baseline_high_date === undefined) continue;
+        checked++;
+        const estimate = project({ ...status, baseline: 'low' });
+        if (estimate?.expected_high_date !== status.baseline_high_date) mismatches.push(name);
+      }
+    }
+    expect(checked).toBe(9854);
+    expect(mismatches).toEqual([]);
+  });
+});
+
 describe('BaselineService#compatKeys / caniuseIds / discouraged', () => {
+  it('does not alias a split or a case-folded collision, even after another declaration', async () => {
+    const feature = (await getBaselineService()).feature('has');
+    if (!feature) throw new Error('Missing has feature');
+    const service = new BaselineService(
+      {
+        a: { ...feature, caniuse: ['shared', 'old', 'unique', 'Unique'] },
+        b: { ...feature, caniuse: ['SHARED'] },
+        c: { ...feature, caniuse: ['shared'] },
+        old: { kind: 'split', redirect_targets: ['a', 'b'] },
+      },
+      {},
+      {},
+      {},
+    );
+    expect(service.caniuseTarget('SHARED')).toBeUndefined();
+    expect(service.caniuseTarget('old')).toBeUndefined();
+    expect(service.caniuseTarget('UnIqUe')).toBe('a');
+    expect(service.caniuseTarget('constructor')).toBeUndefined();
+  });
+
   it('compatKeys returns a single-entry array for a single-key feature', async () => {
     const baseline = await getBaselineService();
     expect(baseline.compatKeys('has')).toEqual(['css.selectors.has']);
   });
 
-  it('compatKeys returns an empty array for the 20 features that own no BCD keys', async () => {
+  it('compatKeys returns an empty array for features that own no BCD keys', async () => {
     const baseline = await getBaselineService();
     expect(baseline.compatKeys('intersection-observer-v2')).toEqual([]);
   });

@@ -10,6 +10,7 @@ import type { BaselineState } from '@/services/baseline/types.js';
 export type MatchedOn =
   | 'bcd_key'
   | 'baseline_id'
+  | 'caniuse_id'
   | 'name'
   | 'caniuse_title'
   | 'path_suffix'
@@ -28,6 +29,8 @@ export interface IndexRow {
   descriptionTokens: string[];
   /** web-features groups of this row's feature plus every ancestor group; empty without a feature. */
   groups: string[];
+  key_description?: string;
+  keyDescriptionTokens?: string[];
   lastSegmentTokens: string[];
   mdn_url?: string;
   name?: string;

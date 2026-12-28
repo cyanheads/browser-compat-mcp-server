@@ -179,8 +179,9 @@ export class TargetsService {
     }
   }
 
-  /** Validate a bundled region and derive attribution from its complete usage table. */
-  regionalUsage(input: string): RegionalUsage {
+  /** An unused form field selects global usage. Validate every supplied region before weighting. */
+  regionalUsage(input: string | undefined): RegionalUsage | undefined {
+    if (input === undefined || input === '') return undefined;
     const code = input.trim();
     if (!/^(?:[a-z]{2}|alt-[a-z]{2})$/i.test(code)) {
       throw validationError('Invalid usage region code.', { reason: 'unknown_region' });

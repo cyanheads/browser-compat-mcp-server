@@ -18,6 +18,61 @@ function contentText(response: Awaited<ReturnType<typeof runToolContract>>): str
 
 describe('feature miss guidance', () => {
   it.each([
+    ['CSS-HAS', 'has', 'css.selectors.has'],
+    ['css-nesting', 'nesting', null],
+    ['intersectionobserver-v2', 'intersection-observer-v2', null],
+    ['let', 'let-const', null],
+    ['const', 'let-const', null],
+  ] as const)(
+    'reports the mapped feature and Can I Use origin for %s without opt-in',
+    async (feature, baseline_id, bcd_key) => {
+      const found = {
+        found: true,
+        resolved_as: { input: feature, baseline_id, bcd_key, resolved_via: 'caniuse_id' },
+      };
+      const features = [feature];
+      const single = await runToolContract(browsercompatGetFeature, { feature });
+      const baseline = await runToolContract(browsercompatCheckBaseline, { features });
+      const compare = await runToolContract(browsercompatCompareSupport, {
+        features,
+        targets: 'chrome 120',
+      });
+      expect(single.structuredContent).toMatchObject(found);
+      for (const response of [baseline, compare])
+        expect(response.structuredContent).toMatchObject({ results: [found] });
+      for (const response of [single, baseline, compare]) {
+        const text = contentText(response);
+        expect(text).toContain('via caniuse_id');
+        expect(text).toContain(`baseline_id ${baseline_id}`);
+        expect(text).toContain(`bcd_key ${bcd_key ?? 'none'}`);
+      }
+    },
+  );
+
+  it.each([
+    ['navigator.clipboard.writeText', 'api.Clipboard.writeText'],
+    ['navigator.gpu.requestAdapter', 'api.GPU.requestAdapter'],
+    ['display: grid;', 'css.properties.display.grid'],
+    ['@media', 'css.at-rules.media'],
+    [':focus', 'css.selectors.focus'],
+    ['@starting-style', 'starting-style'],
+    [':has(> img)', null],
+    ['::part(tab)', null],
+    ['::slotted(span)', null],
+    ['::cue(b)', null],
+    ['::part()', 'css.selectors.part'],
+    ['::cue()', 'css.selectors.cue.selector_argument'],
+    [':before', 'css.selectors.before'],
+    [':focus + button', null],
+    [':nth-child(2n of .a)', null],
+    ['@container (min-width: 400px)', null],
+    ['@media (prefers-reduced-motion: reduce)', null],
+    ['document.clipboard.writeText', null],
+    ['invalid.Clipboard.writeText', null],
+    ['css.Clipboard.writeText', null],
+    [':class', null],
+    ['::focus', null],
+    [':marker', null],
     [':has()', 'css.selectors.has'],
     ['display: grid', 'css.properties.display.grid'],
     ['Container queries (size)', 'container-queries'],

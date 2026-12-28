@@ -9,6 +9,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BaselineService } from '@/services/baseline/baseline-service.js';
 import { resolveFeature } from '@/services/baseline/feature-resolver.js';
 import { getSearchService, SearchService, tokenize } from '@/services/search/search-service.js';
 import type { IndexRow } from '@/services/search/types.js';
@@ -50,7 +51,9 @@ const UNMAPPED_KEY = 'api.Element.getHTML.escapes_lt_gt_in_attributes';
 const OTHER_UNMAPPED_KEY = 'api.Element.innerHTML.escapes_lt_gt_in_attributes';
 
 function useIndex(rows: IndexRow[]): void {
-  vi.mocked(getSearchService).mockResolvedValue(new SearchService(rows, new Map()));
+  vi.mocked(getSearchService).mockResolvedValue(
+    new SearchService(rows, new BaselineService({}, {}, {}, {})),
+  );
 }
 
 beforeEach(() => {
@@ -61,7 +64,14 @@ describe('resolveFeature step 6 — grouping the top tier by entity (synthetic i
   it('direct hits and split guidance bypass search with either flag', async () => {
     for (const resolve of [false, true]) {
       const options = { ...OPTS, resolve };
-      for (const key of ['has', 'HAS', 'css.selectors.has', 'display-grid-lanes']) {
+      for (const key of [
+        'has',
+        'HAS',
+        'css.selectors.has',
+        'display-grid-lanes',
+        'CSS-HAS',
+        'css-nesting',
+      ]) {
         expect(await resolveFeature(key, options)).toMatchObject({ found: true });
       }
       expect(await resolveFeature('text-wrap-style', options)).toMatchObject({

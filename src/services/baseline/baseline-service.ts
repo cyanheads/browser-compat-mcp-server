@@ -26,6 +26,16 @@ function stateFor(raw: RawBaseline): Exclude<BaselineState, 'not_mapped'> {
   return 'limited';
 }
 
+/** Project the 30-month threshold in UTC, clamping overflow to the target month's last day. */
+function expectedHighDate(low: string): string {
+  const bound = low.startsWith('≤') ? '≤' : '';
+  const date = new Date(low.slice(bound.length));
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + 30);
+  if (date.getUTCDate() !== day) date.setUTCDate(0);
+  return `${bound}${date.toISOString().slice(0, 10)}`;
+}
+
 /** Build the reported Baseline shape from a status block, preserving `≤` dates verbatim. */
 function baselineFrom(status: WebFeatureStatus): BaselineInfo {
   const low = status.baseline_low_date;
@@ -35,6 +45,9 @@ function baselineFrom(status: WebFeatureStatus): BaselineInfo {
     state: stateFor(status.baseline),
     ...(low === undefined ? {} : { since_date: low }),
     ...(high === undefined ? {} : { high_date: high }),
+    ...(status.baseline === 'low' && low !== undefined
+      ? { expected_high_date: expectedHighDate(low) }
+      : {}),
     ...(isUpperBound ? { date_is_upper_bound: true } : {}),
   };
 }
@@ -50,6 +63,8 @@ export class BaselineService {
   readonly coreBrowserIds: readonly string[];
 
   private readonly owners: Map<string, { featureId: string; status: WebFeatureStatus }>;
+  /** A null target records a collision, even if a third declaration follows. */
+  private readonly caniuseTargets = new Map<string, string | null>();
 
   constructor(
     features: Record<string, WebFeatureEntry>,
@@ -65,6 +80,12 @@ export class BaselineService {
     this.owners = new Map();
     for (const [featureId, entry] of Object.entries(features)) {
       if (entry.kind !== 'feature') continue;
+      for (const alias of entry.caniuse ?? []) {
+        const id = alias.toLowerCase();
+        if (this.has(id)) continue;
+        const prior = this.caniuseTargets.get(id);
+        this.caniuseTargets.set(id, prior === undefined || prior === featureId ? featureId : null);
+      }
       const byCompatKey = entry.status.by_compat_key;
       if (!byCompatKey) continue;
       for (const [key, status] of Object.entries(byCompatKey)) {
@@ -151,11 +172,22 @@ export class BaselineService {
     return [...(this.feature(id)?.caniuse ?? [])];
   }
 
+  /** Resolve only unique Can I Use ids that leave every web-features id, move and split intact. */
+  caniuseTarget(id: string): string | undefined {
+    return this.caniuseTargets.get(id.toLowerCase()) ?? undefined;
+  }
+
   /** Why a feature is discouraged, when web-features says so. */
   discouraged(id: string): DiscouragedInfo | undefined {
     const discouraged = this.feature(id)?.discouraged;
     if (!discouraged) return undefined;
-    return { reason: discouraged.reason, according_to: [...discouraged.according_to] };
+    const { reason, according_to, alternatives, removal_date } = discouraged;
+    return {
+      reason,
+      according_to: [...according_to],
+      ...(alternatives === undefined ? {} : { alternatives: [...alternatives] }),
+      ...(removal_date === undefined ? {} : { removal_date }),
+    };
   }
 }
 

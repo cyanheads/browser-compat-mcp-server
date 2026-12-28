@@ -25,6 +25,7 @@ import {
   FeatureSupportRowSchema,
   formatBaselineLine,
   formatCompatKeys,
+  formatDiscouraged,
   formatFeatureSupportRow,
   formatLimitingBrowser,
   formatSupportRow,
@@ -49,7 +50,7 @@ const StatusSchema = z.object({
 
 export const browsercompatGetFeature = tool('browsercompat_get_feature', {
   description:
-    'Get the compatibility record for one web feature: Baseline state and the date it crossed, deprecation and standards status, per-browser version added and removed with flags, vendor prefixes and partial-implementation notes — with every other support statement recorded for that browser, such as an earlier prefixed or flagged release, in other_statements — and the MDN and specification links. Accepts a BCD key such as css.selectors.has or a web-features id such as has; the response echoes which one it matched. A web-features id that spans several BCD keys, such as grid, returns web-features’ own feature-level release per Baseline core browser in feature_support and its compat_keys, 100 per page, in place of per-key fields. An unresolved feature returns found: false with guidance rather than an error.',
+    'Get the compatibility record for one web feature: Baseline state and dates with a conditional estimate of wide availability for newly available features, deprecation and standards status, per-browser version added and removed with flags, vendor prefixes and partial-implementation notes — with every other support statement recorded for that browser, such as an earlier prefixed or flagged release, in other_statements — and the MDN and specification links. Accepts a BCD key such as css.selectors.has, a web-features id such as has, or a unique Can I Use id such as css-has. A web-features id that spans several BCD keys, such as grid, returns web-features’ own feature-level release per Baseline core browser in feature_support and its compat_keys, 100 per page, in place of per-key fields. An unresolved feature returns found: false with guidance rather than an error.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -58,7 +59,7 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       .min(1)
       .max(200)
       .describe(
-        'A browser-compat-data key such as css.selectors.has, or a web-features id such as has, 1 to 200 characters. An empty or longer string is rejected against this schema; a whitespace-only string returns invalid_feature_input. Call browsercompat_search_features first if you do not already know the key.',
+        'A browser-compat-data key such as css.selectors.has, a web-features id such as has, or a unique Can I Use id such as css-has, 1 to 200 characters. Web-features ids take precedence. Can I Use aliases resolve to the whole mapped feature. An empty or longer string is rejected against this schema; a whitespace-only string returns invalid_feature_input. Call browsercompat_search_features first if you do not already know the key.',
       ),
     resolve: z
       .boolean()
@@ -107,8 +108,14 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       .describe(
         'web-features description, or the browser-compat-data description with tags stripped.',
       ),
+    key_description: z
+      .string()
+      .optional()
+      .describe(
+        'Normalized BCD key description when description gives different web-features text.',
+      ),
     baseline: BaselineSchema.optional().describe(
-      'Baseline state for the resolved key, or the feature rollup when a web-features id resolved to more than one key.',
+      'Baseline state, dates and conditional estimate for the resolved key or, without a single key, the feature as a whole.',
     ),
     status: StatusSchema.optional().describe(
       'Standards status for the resolved key. Absent for webextensions keys, which record none, and when the id spans more than one key.',
@@ -135,12 +142,14 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
     spec_urls: z
       .array(z.string())
       .optional()
-      .describe('Specification URLs for the resolved key, always an array.'),
+      .describe(
+        'Specification URLs from the BCD key when available. Only a feature ID resolution falls back to the web-features specifications, in declaration order.',
+      ),
     compat_keys: z
       .array(z.string())
       .optional()
       .describe(
-        'Present when the web-features id spans more than one browser-compat-data key, or as an empty list when it owns none: at most 100 of its keys in declaration order, starting at compat_keys_offset. Call this tool again with one of them for the per-key support, status, and links.',
+        'Present when the web-features id spans more than one browser-compat-data key, or as an empty list when it owns none: at most 100 of its keys in declaration order, starting at compat_keys_offset. Call browsercompat_search_features with resolved_as.baseline_id as query for per-key Baseline states and support summaries. Filter by baseline and follow nextOffset as offset while matched_on is baseline_id. Call this tool again with one of them for the per-key support, status, and links.',
       ),
     compat_keys_total: z
       .number()
@@ -200,7 +209,7 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       code: JsonRpcErrorCode.ValidationError,
       when: 'feature is whitespace-only. An empty or over-200-character string is rejected against the input schema instead.',
       recovery:
-        'Pass a BCD key such as css.selectors.has or a web-features id such as has, then call browsercompat_search_features if you do not know the key.',
+        'Pass a BCD key such as css.selectors.has, a web-features id such as has or a Can I Use id such as css-has, then call browsercompat_search_features if you do not know the key.',
     },
   ],
 
@@ -290,12 +299,12 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
           ? bcd.featureLimitingBrowser(featureLevel, baseline.coreBrowserIds)
           : undefined;
 
-    const specUrls =
-      leaf?.spec_url === undefined
-        ? undefined
-        : typeof leaf.spec_url === 'string'
-          ? [leaf.spec_url]
-          : [...leaf.spec_url];
+    // Search can resolve to a key with an owner. Only an ID match may use the owner's specs.
+    const matchedId =
+      key === null ||
+      (resolvedAs.resolved_via !== 'bcd_key' && resolvedAs.resolved_via !== 'search');
+    const specs = leaf?.spec_url ?? (matchedId ? feature?.spec : undefined);
+    const specUrls = typeof specs === 'string' ? [specs] : specs;
 
     const children = key === null ? [] : bcd.directChildren(key);
     const childKeys = children.slice(input.subkeys_offset, input.subkeys_offset + 100);
@@ -315,7 +324,7 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
         : sliceCompatKeys(compatKeys, input.compat_keys_offset, COMPAT_KEYS_PAGE_SIZE);
     const noCompatData = key === null && (compatKeys?.length ?? 0) === 0;
     const guidance = noCompatData
-      ? `"${featureId ?? query}" is a tracked web-features entry with no browser-compat-data keys yet, so there is no per-browser support to report. Call browsercompat_check_baseline for its Baseline state.`
+      ? `"${featureId ?? query}" is a tracked web-features entry with no browser-compat-data keys yet, so there is no per-browser support to report.`
       : undefined;
 
     ctx.log.debug('Resolved feature', { input: query, via: resolvedAs.resolved_via, key });
@@ -326,6 +335,9 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       resolved_as: resolvedAs,
       ...(feature?.name === undefined ? {} : { name: feature.name }),
       ...(description === undefined ? {} : { description }),
+      ...(leaf?.description === undefined || leaf.description === description
+        ? {}
+        : { key_description: leaf.description }),
       ...(baselineInfo === undefined ? {} : { baseline: baselineInfo }),
       ...(status === undefined ? {} : { status }),
       ...(discouraged === undefined ? {} : { discouraged }),
@@ -333,7 +345,7 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       ...(support === undefined ? {} : { support }),
       ...(featureSupport === undefined ? {} : { feature_support: featureSupport }),
       ...(leaf?.mdn_url === undefined ? {} : { mdn_url: leaf.mdn_url }),
-      ...(specUrls === undefined ? {} : { spec_urls: specUrls }),
+      ...(specUrls?.length ? { spec_urls: [...specUrls] } : {}),
       ...(compatKeysPage === undefined
         ? {}
         : {
@@ -372,22 +384,18 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
             : '**Status:** not reported — this id spans more than one browser-compat-data key.',
       );
     }
-    const advisories = [result.discouraged, result.status?.discouraged].filter(
-      (value) => value !== undefined,
-    );
-    if (advisories.length > 0) {
-      const reasons = [...new Set(advisories.map((value) => value.reason))];
-      const sources = [...new Set(advisories.flatMap((value) => value.according_to))];
-      lines.push(
-        `**Discouraged:** ${reasons.map(markdownText).join('; ')} (according_to ${sources.map(markdownText).join(', ')})`,
-      );
-    }
+    const advisories = [result.discouraged, result.status?.discouraged]
+      .filter((value) => value !== undefined)
+      .map(formatDiscouraged);
+    lines.push(...new Set(advisories));
     if (result.limiting_browser) {
       lines.push(
         formatLimitingBrowser(result.limiting_browser, result.feature_support ? 'feature' : 'key'),
       );
     }
     if (result.description) lines.push('', markdownText(result.description));
+    if (result.key_description)
+      lines.push('', `**key_description:** ${markdownText(result.key_description)}`);
     if (result.support) {
       lines.push('', '## Support');
       for (const row of result.support) lines.push(...formatSupportRow(row));
@@ -396,7 +404,7 @@ export const browsercompatGetFeature = tool('browsercompat_get_feature', {
       lines.push(
         '',
         '## Feature-level support (web-features, Baseline core browsers)',
-        'web-features’ release for the feature as a whole, not for any one key — a key in compat_keys can differ either way. Call browsercompat_get_feature with one of compat_keys for a key-level answer.',
+        `Individual keys can differ from the feature release. Call browsercompat_search_features with query: "${markdownText(resolved?.baseline_id ?? '')}" for per-key Baseline states and support summaries. Filter by baseline and follow nextOffset as offset while matched_on is baseline_id. Call browsercompat_get_feature with one of compat_keys for a key-level answer.`,
       );
       for (const row of result.feature_support) lines.push(formatFeatureSupportRow(row));
     }

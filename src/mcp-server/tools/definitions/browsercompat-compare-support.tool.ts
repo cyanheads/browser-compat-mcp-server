@@ -206,7 +206,7 @@ const ResultSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      'The browser-compat-data keys a web-features id owns, its first 10 in declaration order: present when the id spans more than one key and was judged on its feature-level support, and as an empty list on an ambiguous verdict. compat_keys_total counts all of them; call browsercompat_get_feature with the id for the rest. Call again with one of them for a key-level verdict that also covers non-core browsers.',
+      'The browser-compat-data keys a web-features id owns, its first 10 in declaration order: present when the id spans more than one key and was judged on its feature-level support, and as an empty list on an ambiguous verdict. compat_keys_total counts all of them; call browsercompat_get_feature with the id for the rest. Call again with one of them for a key-level verdict that also covers non-core browsers. Call browsercompat_search_features with resolved_as.baseline_id as query for per-key Baseline states and support summaries. Filter by baseline and follow nextOffset as offset while matched_on is baseline_id.',
     ),
   compat_keys_total: z
     .number()
@@ -271,7 +271,7 @@ const tokenOf = (target: { agent: string; version_token: string }) =>
 
 export const browsercompatCompareSupport = tool('browsercompat_compare_support', {
   description:
-    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 features per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the failing targets grouped into runs in failing_ranges, and counts and traffic coverage for evaluated, unchecked, and failing targets. Coverage is global unless usage_region selects a bundled region. The target rows behind those numbers cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and verdicts, coverage, and totals stay identical on every page. Failing rows include the prefix, alternative name, or flag behind the verdict when applicable. A feature clears only when every target was evaluated and supports it. A query with unchecked targets and no failure is inconclusive. The bundled defaults query includes browsers without compatibility data, so it cannot clear. A known failure still yields fails. A BCD key is judged on its own per-browser or runtime support. A web-features id spanning several keys, such as grid, is judged on feature-level support in Baseline core browsers; other targets are unchecked.',
+    'Compute whether a set of web features clears an explicit browserslist target query. Compares up to 20 BCD keys, web-features ids or unique Can I Use ids per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call. Every call evaluates the whole query: each feature gets a verdict, the failing targets grouped into runs in failing_ranges, and counts and traffic coverage for evaluated, unchecked, and failing targets. Coverage is global unless usage_region selects a bundled region. The target rows behind those numbers cover target_limit query targets per call, 10 by default and up to 1000; page through them with target_offset, and verdicts, coverage, and totals stay identical on every page. Failing rows include the prefix, alternative name, or flag behind the verdict when applicable. A feature clears only when every target was evaluated and supports it. A query with unchecked targets and no failure is inconclusive. The bundled defaults query includes browsers without compatibility data, so it cannot clear. A known failure still yields fails. A BCD key is judged on its own per-browser or runtime support. A web-features id spanning several keys, such as grid, is judged on feature-level support in Baseline core browsers; other targets are unchecked.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -280,7 +280,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       .min(1)
       .max(FEATURES_MAX)
       .describe(
-        'Entries to compare, each a browser-compat-data key such as css.selectors.has or a web-features id such as has, 1 to 200 characters. The first 20 are compared per call; up to 100 are accepted, and entries past the 20th are returned unevaluated in omitted_features. More than 100 entries, or an empty or longer entry anywhere in the list, is rejected against this schema; a whitespace-only entry anywhere returns invalid_feature_input. Call browsercompat_search_features first for any entry whose key you do not already know.',
+        'Entries to compare, each a browser-compat-data key such as css.selectors.has, a web-features id such as has, or a unique Can I Use id such as css-has, 1 to 200 characters. Web-features ids take precedence. Can I Use aliases resolve to the whole mapped feature. The first 20 are compared per call; up to 100 are accepted, and entries past the 20th are returned unevaluated in omitted_features. More than 100 entries, or an empty or longer entry anywhere in the list, is rejected against this schema; a whitespace-only entry anywhere returns invalid_feature_input. Call browsercompat_search_features first for any entry whose key you do not already know.',
       ),
     targets: z
       .string()
@@ -442,7 +442,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       code: JsonRpcErrorCode.ValidationError,
       when: 'An entry in features is whitespace-only, including an entry past the 20th. An empty or over-200-character entry is rejected against the input schema instead.',
       recovery:
-        'Replace the whitespace-only entry with a BCD key such as css.selectors.has or a web-features id such as has; use browsercompat_search_features to find one.',
+        'Replace the whitespace-only entry with a BCD key such as css.selectors.has, a web-features id such as has or a Can I Use id such as css-has; use browsercompat_search_features to find one.',
     },
   ],
 
@@ -463,8 +463,7 @@ export const browsercompatCompareSupport = tool('browsercompat_compare_support',
       getTargetsService(),
     ]);
 
-    const regionalUsage =
-      input.usage_region === undefined ? undefined : targets.regionalUsage(input.usage_region);
+    const regionalUsage = targets.regionalUsage(input.usage_region);
     const usageRegion = regionalUsage?.region;
     const audience = usageAudience(usageRegion);
     const coverage = (tokens: string[]) => targets.coverage(tokens, usageRegion);

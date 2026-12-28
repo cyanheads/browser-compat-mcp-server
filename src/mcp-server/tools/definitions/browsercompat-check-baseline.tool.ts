@@ -7,6 +7,7 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { markdown } from '@cyanheads/mcp-ts-core/utils';
 import { getBaselineService } from '@/services/baseline/baseline-service.js';
 import { resolveFeature } from '@/services/baseline/feature-resolver.js';
 import { getBcdService } from '@/services/bcd/bcd-service.js';
@@ -29,6 +30,7 @@ import {
   FEATURES_PER_CALL,
   formatBaselineLine,
   formatBatchCompatKeys,
+  formatDiscouraged,
   formatLimitingBrowser,
   formatOmittedFeatures,
   LimitingBrowserSchema,
@@ -66,7 +68,7 @@ const ResultSchema = z.object({
     'How the feature string was matched, or null on a miss.',
   ),
   name: z.string().optional().describe('web-features display name for the feature.'),
-  baseline: BaselineSchema.optional().describe('Baseline state and the dates it crossed.'),
+  baseline: BaselineSchema.optional().describe('Baseline state, dates and conditional estimate.'),
   limiting_browser: LimitingBrowserSchema.optional().describe(
     'Among the Baseline core browsers, the one whose required release is newest by release date. For a single key, present only when every core browser has full, unprefixed, unflagged support at a resolvable added release; for an id spanning more than one key, read from web-features’ feature-level support for the feature as a whole and present only when it lists all seven core browsers.',
   ),
@@ -107,7 +109,7 @@ const ResultSchema = z.object({
     .array(z.string())
     .optional()
     .describe(
-      'Present when the web-features id spans more than one browser-compat-data key, or as an empty list when it owns none: its first 10 keys in declaration order, with compat_keys_total counting all of them. Call browsercompat_get_feature with the id for the rest and its feature-level support per core browser, or with one of these keys for per-browser data.',
+      'Present when the web-features id spans more than one browser-compat-data key, or as an empty list when it owns none: its first 10 keys in declaration order, with compat_keys_total counting all of them. Call browsercompat_get_feature with the id for the rest and its feature-level support per core browser, or with one of these keys for per-browser data. Call browsercompat_search_features with resolved_as.baseline_id as query for per-key Baseline states and support summaries. Filter by baseline and follow nextOffset as offset while matched_on is baseline_id.',
     ),
   compat_keys_total: z
     .number()
@@ -119,7 +121,7 @@ const ResultSchema = z.object({
 
 export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
   description:
-    'Check whether web features are safe to ship: Baseline state and the date it crossed, the browser and version that limits support, whether the feature is deprecated or discouraged, and the percentage points of traffic that requiring it would exclude, globally or in usage_region. Evaluates up to 20 BCD keys or web-features ids per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call.',
+    'Check whether web features are safe to ship: Baseline state and dates with a conditional estimate of wide availability for newly available features, the browser and version that limits support, whether the feature is deprecated or discouraged, and the percentage points of traffic that requiring it would exclude, globally or in usage_region. Evaluates up to 20 BCD keys, web-features ids or unique Can I Use ids per call; up to 100 may be sent, and entries past the 20th come back unevaluated in omitted_features for the next call.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -128,7 +130,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       .min(1)
       .max(FEATURES_MAX)
       .describe(
-        'Entries to check, each a browser-compat-data key such as css.selectors.has or a web-features id such as has, 1 to 200 characters. The first 20 are evaluated per call; up to 100 are accepted, and entries past the 20th are returned unevaluated in omitted_features. More than 100 entries, or an empty or longer entry anywhere in the list, is rejected against this schema; a whitespace-only entry anywhere returns invalid_feature_input. Call browsercompat_search_features first for any entry whose key you do not already know.',
+        'Entries to check, each a browser-compat-data key such as css.selectors.has, a web-features id such as has, or a unique Can I Use id such as css-has, 1 to 200 characters. Web-features ids take precedence. Can I Use aliases resolve to the whole mapped feature. The first 20 are evaluated per call; up to 100 are accepted, and entries past the 20th are returned unevaluated in omitted_features. More than 100 entries, or an empty or longer entry anywhere in the list, is rejected against this schema; a whitespace-only entry anywhere returns invalid_feature_input. Call browsercompat_search_features first for any entry whose key you do not already know.',
       ),
     usage_region: z
       .string()
@@ -175,12 +177,24 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       .string()
       .optional()
       .describe('Names the entries that did not resolve and how to find the right key.'),
+    usageNotice: z
+      .string()
+      .optional()
+      .describe(
+        'Resolved entries without an exclusion figure and how to compare them where possible.',
+      ),
   },
 
   enrichmentTrailer: {
     data_version: { render: renderDataVersion },
     attribution: { render: (value) => `**Usage data:** ${markdownText(value ?? '')}` },
     unresolvedNotice: { render: (value) => `**Unresolved:** ${markdownText(value ?? '')}` },
+    usageNotice: {
+      render: (value) =>
+        `**Usage:** ${markdown()
+          .inlineCode(value ?? '')
+          .build()}`,
+    },
   },
 
   errors: [
@@ -190,7 +204,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       code: JsonRpcErrorCode.ValidationError,
       when: 'An entry in features is whitespace-only, including an entry past the 20th. An empty or over-200-character entry is rejected against the input schema instead.',
       recovery:
-        'Replace the whitespace-only entry with a BCD key such as css.selectors.has or a web-features id such as has; use browsercompat_search_features to find one.',
+        'Replace the whitespace-only entry with a BCD key such as css.selectors.has, a web-features id such as has or a Can I Use id such as css-has; use browsercompat_search_features to find one.',
     },
   ],
 
@@ -212,13 +226,14 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       getTargetsService(),
     ]);
 
-    const regionalUsage =
-      input.usage_region === undefined ? undefined : targets.regionalUsage(input.usage_region);
+    const regionalUsage = targets.regionalUsage(input.usage_region);
     const usageSource = `Feature-level caniuse figure; reported for a BCD key only when it is the feature’s sole declared compat key. Percentage points of ${usageAudience(regionalUsage?.region)}; untracked traffic is unknown.`;
     const evaluated = input.features.slice(0, FEATURES_PER_CALL);
     const omitted = input.features.slice(FEATURES_PER_CALL);
     const results: z.infer<typeof ResultSchema>[] = [];
     const unresolved: string[] = [];
+    const comparable: string[] = [];
+    const noKeys: string[] = [];
     let anyUsage = false;
 
     for (const entry of evaluated) {
@@ -273,12 +288,15 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
               spelledWithPrefix: spelledWithPrefix(featureKeys),
               ...(regionalUsage && { cells: regionalUsage.cells }),
             });
+      const noCompatData = key === null && (compatKeys?.length ?? 0) === 0;
       if (usage !== undefined) anyUsage = true;
+      else if (noCompatData) noKeys.push(entry);
+      else comparable.push(entry);
 
       results.push({
         input: entry,
         found: true,
-        outcome: key === null && (compatKeys?.length ?? 0) === 0 ? 'no_compat_data' : 'found',
+        outcome: noCompatData ? 'no_compat_data' : 'found',
         resolved_as: resolvedAs,
         ...(feature?.name === undefined ? {} : { name: feature.name }),
         ...(baselineInfo === undefined ? {} : { baseline: baselineInfo }),
@@ -300,6 +318,30 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
 
     ctx.enrich.total(results.length);
     if (anyUsage) ctx.enrich({ attribution: regionalUsage?.attribution ?? CANIUSE_ATTRIBUTION });
+    if (comparable.length || noKeys.length) {
+      const parts = ['No caniuse exclusion figure.'];
+      if (regionalUsage?.cells.length === 0) {
+        parts.push(
+          `There are no measurements for ${regionalUsage.region} for ${JSON.stringify([...comparable, ...noKeys])}.`,
+        );
+      } else {
+        if (noKeys.length) {
+          parts.push(`${JSON.stringify(noKeys)} have no browser-compat-data keys to compare.`);
+        }
+        if (comparable.length) {
+          const args = {
+            features: comparable,
+            targets: regionalUsage ? `> 0% in ${regionalUsage.region}` : '> 0%',
+            usage_region: regionalUsage?.region,
+            ...(input.resolve && { resolve: true }),
+          };
+          parts.push(
+            `For a separate estimate, call browsercompat_compare_support with ${JSON.stringify(args)}. For each result, failing_coverage_percent is known failing traffic and unchecked_coverage_percent is unknown among selected targets. Untracked traffic remains unknown.`,
+          );
+        }
+      }
+      ctx.enrich({ usageNotice: parts.join(' ') });
+    }
     if (unresolved.length > 0) {
       ctx.enrich({
         unresolvedNotice: `${unresolved.length} of ${results.length} entries did not resolve: ${unresolved.join(', ')}. See the guidance for each entry.`,
@@ -350,11 +392,7 @@ export const browsercompatCheckBaseline = tool('browsercompat_check_baseline', {
       }
       if (item.deprecated !== undefined) lines.push(`**deprecated:** ${item.deprecated}`);
       if (item.experimental !== undefined) lines.push(`**experimental:** ${item.experimental}`);
-      if (item.discouraged) {
-        lines.push(
-          `**Discouraged:** ${markdownText(item.discouraged.reason)} (according_to ${item.discouraged.according_to.map(markdownText).join(', ')})`,
-        );
-      }
+      if (item.discouraged) lines.push(formatDiscouraged(item.discouraged));
       if (item.usage_percent_excluded !== undefined) {
         lines.push(`**usage_percent_excluded:** ${item.usage_percent_excluded}%`);
       }

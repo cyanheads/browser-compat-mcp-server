@@ -44,13 +44,20 @@ export const ResolvedAsSchema = z.object({
       'The web-features id this resolved to, or null when no web-features entry covers the key.',
     ),
   resolved_via: z
-    .enum(['bcd_key', 'web_features_id', 'web_features_id_normalized', 'redirect', 'search'])
+    .enum([
+      'bcd_key',
+      'web_features_id',
+      'web_features_id_normalized',
+      'redirect',
+      'caniuse_id',
+      'search',
+    ])
     .describe(
-      'Which step of the resolution order matched: bcd_key or web_features_id for an exact match, web_features_id_normalized when it matched only after lowercasing, redirect when the input pointed to a browser-compat-data entry that has moved or split, or search when resolve was true and the best exact matches in the search index all named one feature or key — treat a search match as a best guess, not a confirmed key.',
+      'bcd_key and web_features_id are exact identifiers. web_features_id_normalized matched after lowercasing. redirect follows a web-features move. A split returns guidance instead. caniuse_id matches a unique Can I Use alias and reports the mapped web feature, which can be broader. search requires resolve: true and an exact label or complete notation identifying one feature or key.',
     ),
 });
 
-/** Baseline state plus the dates it crossed. */
+/** Baseline state, recorded dates and the estimate for newly available features. */
 export const BaselineSchema = z.object({
   state: z
     .enum(['widely', 'newly', 'limited', 'not_mapped'])
@@ -69,6 +76,12 @@ export const BaselineSchema = z.object({
     .describe(
       'Date the feature became widely available, verbatim from web-features — may carry a ≤ prefix.',
     ),
+  expected_high_date: z
+    .string()
+    .optional()
+    .describe(
+      'For newly available features, the 30-month estimate from since_date, subject to continued support and Firefox ESR eligibility. Preserves a ≤ bound. Only web-features supplies high_date and state.',
+    ),
   date_is_upper_bound: z
     .boolean()
     .optional()
@@ -79,7 +92,35 @@ export const BaselineSchema = z.object({
 export const DiscouragedSchema = z.object({
   reason: z.string().describe('Why the feature is discouraged, as web-features states it.'),
   according_to: z.array(z.string()).describe('URLs of the bodies that discourage the feature.'),
+  alternatives: z
+    .array(z.string())
+    .optional()
+    .describe('Feature IDs to look up for partial or complete replacements.'),
+  removal_date: z
+    .string()
+    .optional()
+    .describe(
+      'Expected or actual removal date. Individual browsers may still support the feature.',
+    ),
 });
+
+/** Both tools report one advisory, including any migration guidance from web-features. */
+export function formatDiscouraged(advisory: z.infer<typeof DiscouragedSchema>): string {
+  const parts = [
+    `**Discouraged:** ${markdownText(advisory.reason)} (according_to ${advisory.according_to.map(markdownText).join(', ')})`,
+  ];
+  if (advisory.alternatives) {
+    parts.push(
+      `alternatives: ${advisory.alternatives.map(markdownText).join(', ')} (feature IDs for partial or complete replacements)`,
+    );
+  }
+  if (advisory.removal_date !== undefined) {
+    parts.push(
+      `removal_date: ${markdownText(advisory.removal_date)} (expected or actual, support may remain in some browsers)`,
+    );
+  }
+  return parts.join(' · ');
+}
 
 /** A preference or runtime flag gating support. */
 export const SupportFlagSchema = z.object({
@@ -260,6 +301,11 @@ export function formatBaselineLine(baseline: BaselineOutput): string {
   if (baseline.since_date !== undefined)
     parts.push(`since_date ${markdownText(baseline.since_date)}`);
   if (baseline.high_date !== undefined) parts.push(`high_date ${markdownText(baseline.high_date)}`);
+  if (baseline.expected_high_date !== undefined) {
+    parts.push(
+      `expected_high_date ${markdownText(baseline.expected_high_date)} (30-month estimate subject to continued support and Firefox ESR eligibility)`,
+    );
+  }
   if (baseline.date_is_upper_bound !== undefined) {
     parts.push(`date_is_upper_bound ${baseline.date_is_upper_bound}`);
   }

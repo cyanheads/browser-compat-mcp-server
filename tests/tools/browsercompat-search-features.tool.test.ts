@@ -195,8 +195,12 @@ describe('browsercompat_search_features — errors (invalid_query)', () => {
     });
   });
 
-  it('rejects an empty query at the schema boundary (min(1))', () => {
-    expect(browsercompatSearchFeatures.input.safeParse({ query: '' }).success).toBe(false);
+  it('rejects an empty query without filters at the handler boundary', async () => {
+    const response = await runToolContract(browsercompatSearchFeatures, { query: '' });
+    expect(response.structuredContent).toMatchObject({
+      error: { data: { reason: 'invalid_query' } },
+    });
+    expect(contentText(response)).toContain('invalid_query');
   });
 
   it('rejects a query over 100 characters at the schema boundary', () => {
@@ -215,7 +219,7 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
   /**
    * One assembled page, with the ranked keys it should hold read from the search
    * index itself. Match counts are for BCD 8.1.14, web-features 3.51.0, and
-   * caniuse-lite 1.0.30001835: "has" 454, "a" 21,322.
+   * caniuse-lite 1.0.30001835: "has" 457, "a" 21,322.
    */
   async function page(query: string, paging: { limit?: number; offset?: number }) {
     const response = await runToolContract(browsercompatSearchFeatures, { query, ...paging });
@@ -238,11 +242,11 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
 
   it('limit 51 on "has" returns 51 rows with shown, cap, and nextOffset 51, on both surfaces', async () => {
     const result = await page('has', { limit: 51 });
-    expect(result.total).toBe(454);
+    expect(result.total).toBe(457);
     expect(result.keys).toHaveLength(51);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).toMatchObject({
-      totalCount: 454,
+      totalCount: 457,
       truncated: true,
       shown: 51,
       cap: 51,
@@ -254,16 +258,16 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
     expect(result.text).toContain('**nextOffset:** 51');
   });
 
-  it('limit 1000 on "has" returns all 454 matches with no continuation, on both surfaces', async () => {
+  it('limit 1000 on "has" returns all 457 matches with no continuation, on both surfaces', async () => {
     const result = await page('has', { limit: 1000 });
-    expect(result.keys).toHaveLength(454);
+    expect(result.keys).toHaveLength(457);
     expect(result.keys).toEqual(result.expected);
-    expect(result.structured).toMatchObject({ totalCount: 454 });
+    expect(result.structured).toMatchObject({ totalCount: 457 });
     for (const field of ['truncated', 'shown', 'cap', 'nextOffset', 'offsetNotice']) {
       expect(result.structured).not.toHaveProperty(field);
     }
-    expect(result.headings).toBe(454);
-    expect(result.text).toContain('# 454 matches');
+    expect(result.headings).toBe(457);
+    expect(result.text).toContain('# 457 matches');
   });
 
   it('limit 1000 on "a" returns 1000 rows with nextOffset 1000, on both surfaces', async () => {
@@ -284,24 +288,24 @@ describe('browsercompat_search_features — limit is the page size, up to 1000 (
 
   it('a last short page at limit 1000 returns the remainder with no continuation', async () => {
     const result = await page('has', { limit: 1000, offset: 400 });
-    expect(result.keys).toHaveLength(54);
+    expect(result.keys).toHaveLength(57);
     expect(result.keys).toEqual(result.expected);
     expect(result.structured).not.toHaveProperty('nextOffset');
     expect(result.structured).not.toHaveProperty('truncated');
-    expect(result.headings).toBe(54);
+    expect(result.headings).toBe(57);
   });
 
   it('an offset at the end at limit 1000 returns no rows and the offset notice, on both surfaces', async () => {
-    const result = await page('has', { limit: 1000, offset: 454 });
+    const result = await page('has', { limit: 1000, offset: 457 });
     expect(result.keys).toEqual([]);
     expect(result.structured).toMatchObject({
-      totalCount: 454,
+      totalCount: 457,
       offsetNotice:
-        'offset 454 is at or past totalCount 454. Re-run with an offset below 454, or omit offset for the first page.',
+        'offset 457 is at or past totalCount 457. Re-run with an offset below 457, or omit offset for the first page.',
     });
     expect(result.structured).not.toHaveProperty('nextOffset');
     expect(result.text).toContain('# 0 matches');
-    expect(result.text).toContain('**Past the end:** offset 454 is at or past totalCount 454.');
+    expect(result.text).toContain('**Past the end:** offset 457 is at or past totalCount 457.');
   });
 
   it('an omitted limit returns a page of 10', async () => {
@@ -541,6 +545,67 @@ describe('browsercompat_search_features — group and snapshot filters', () => {
 
 describe('browsercompat_search_features — notations and tag-shaped queries', () => {
   it.each([
+    ['ad-selection', 3],
+    ['audio', 60],
+    ['html-setters', 28],
+    ['fetch', 76],
+    ['popover', 27],
+    ['service-workers', 7],
+  ] as const)('pages through the entire exact membership for %s', async (query, count) => {
+    const keys = new Set<string>();
+    for (let offset = 0; offset < count; offset += 10) {
+      const response = await runToolContract(browsercompatSearchFeatures, {
+        query,
+        offset,
+        ...(query === 'service-workers' ? { baseline: 'limited' } : {}),
+      });
+      const { results } = browsercompatSearchFeatures.output.parse(response.structuredContent);
+      const text = contentText(response);
+      if (offset + 10 < count)
+        expect(response.structuredContent).toHaveProperty('nextOffset', offset + 10);
+      for (const row of results) {
+        if (keys.size === count) {
+          expect(row.matched_on).not.toBe('baseline_id');
+          continue;
+        }
+        expect(row.matched_on).toBe('baseline_id');
+        if (!row.bcd_key) throw new Error('Missing key');
+        expect(text).toContain(`bcd_key ${row.bcd_key}`);
+        if (query === 'service-workers') expect(row.baseline_state).toBe('limited');
+        keys.add(row.bcd_key);
+      }
+      expect(text).toContain('**matched_on:** baseline_id');
+    }
+    expect(keys.size).toBe(count);
+    if (query === 'fetch') expect(keys).toContain('api.Request.duplex');
+  });
+
+  it('retains the keyless Can I Use mapping and reports the canonical id', async () => {
+    const response = await runToolContract(browsercompatSearchFeatures, {
+      query: 'intersectionobserver-v2',
+      limit: 1,
+    });
+    expect(response.structuredContent).toMatchObject({
+      results: [{ baseline_id: 'intersection-observer-v2', matched_on: 'caniuse_id' }],
+    });
+    expect(contentText(response)).toContain('baseline_id intersection-observer-v2');
+    expect(contentText(response)).toContain('**matched_on:** caniuse_id');
+  });
+
+  it.each([
+    ['CSS-HAS', 'css.selectors.has', 'caniuse_id'],
+    ['css-nesting', 'css.selectors.nesting', 'caniuse_id'],
+    ['navigator.clipboard.writeText', 'api.Clipboard.writeText', 'path_suffix'],
+    ['navigator.gpu.requestAdapter', 'api.GPU.requestAdapter', 'path_suffix'],
+    ['display: grid;', 'css.properties.display.grid', 'path_suffix'],
+    ['@media', 'css.at-rules.media', 'path_suffix'],
+    ['@container (min-width: 400px)', 'css.at-rules.container', 'path_suffix'],
+    [':focus', 'css.selectors.focus', 'path_suffix'],
+    [':has(> img)', 'css.selectors.has', 'path_suffix'],
+    ['::part(tab)', 'css.selectors.part', 'path_suffix'],
+    ['::slotted(span)', 'css.selectors.slotted', 'path_suffix'],
+    ['::cue(b)', 'css.selectors.cue.selector_argument', 'path_suffix'],
+    [':before', 'css.selectors.before', 'path_suffix'],
     ['nesting', 'css.selectors.nesting', 'baseline_id'],
     ['popover', 'html.global_attributes.popover', 'baseline_id'],
     ['<dialog>', 'html.elements.dialog', 'name'],

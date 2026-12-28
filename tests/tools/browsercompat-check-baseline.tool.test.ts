@@ -5,10 +5,12 @@
  * @module tests/tools/browsercompat-check-baseline.tool.test
  */
 
+import { z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { createMockContext, getEnrichment, runToolContract } from '@cyanheads/mcp-ts-core/testing';
 import { describe, expect, it } from 'vitest';
 import { browsercompatCheckBaseline } from '@/mcp-server/tools/definitions/browsercompat-check-baseline.tool.js';
+import { browsercompatCompareSupport } from '@/mcp-server/tools/definitions/browsercompat-compare-support.tool.js';
 import { formatOmittedFeatures } from '@/mcp-server/tools/definitions/compat-shapes.js';
 import { getBaselineService } from '@/services/baseline/baseline-service.js';
 
@@ -24,6 +26,23 @@ async function run(features: string[], resolve = false) {
 }
 
 describe('browsercompat_check_baseline — worked example', () => {
+  it('uses the mapped feature’s full usage data and leaves a constituent key unweighted', async () => {
+    const { result } = await run([
+      'css-nesting',
+      'nesting',
+      'css.selectors.nesting',
+      'let',
+      'const',
+      'let-const',
+    ]);
+    const usage = result.results.map((r) => r.usage_percent_excluded);
+    expect(usage[0]).toEqual(expect.any(Number));
+    expect(usage[0]).toBe(usage[1]);
+    expect(usage[2]).toBeUndefined();
+    expect(usage[3]).toEqual(expect.any(Number));
+    expect(usage.slice(3)).toEqual([usage[5], usage[5], usage[5]]);
+  });
+
   it('reports found/no_compat_data/miss outcomes in input order, all_widely_available false', async () => {
     const { result } = await run([
       'has',
@@ -150,6 +169,91 @@ describe('browsercompat_check_baseline — all_widely_available (D30)', () => {
 });
 
 describe('browsercompat_check_baseline — enrichment', () => {
+  const noticeSchema = z.object({ usageNotice: z.string() });
+
+  it.each([
+    [undefined, undefined],
+    [' cn ', 'CN'],
+    ['Alt-As', 'alt-as'],
+  ])(
+    'selects and weights the same audience in a usable comparison for %s',
+    async (usage_region, region) => {
+      const comparable = ['popover', 'api.AudioContext.setSinkId', 'Scroll-driven animations'];
+      const response = await runToolContract(browsercompatCheckBaseline, {
+        features: [...comparable, 'color-contrast', 'navigator-modelcontext', 'http2', 'nope-xyz'],
+        usage_region,
+        resolve: true,
+      });
+      const suggestion = {
+        features: comparable,
+        targets: region ? `> 0% in ${region}` : '> 0%',
+        usage_region: region,
+        resolve: true,
+      };
+      const { usageNotice: notice } = noticeSchema.parse(response.structuredContent);
+      expect(textOf(response)).toContain(notice);
+      expect(notice).toContain('color-contrast');
+      expect(notice).toContain('navigator-modelcontext');
+      expect(notice).not.toMatch(/http2|nope-xyz/);
+      expect(notice).toContain('browsercompat_compare_support');
+      expect(notice).toContain('failing_coverage_percent');
+      expect(notice).toContain('unchecked_coverage_percent');
+      expect(notice).toContain('Untracked traffic remains unknown');
+      const args = notice.slice(notice.indexOf('{'), notice.lastIndexOf('}') + 1);
+      expect(args).toBe(JSON.stringify(suggestion));
+      const retry = await runToolContract(browsercompatCompareSupport, JSON.parse(args));
+      expect(retry.structuredContent).toHaveProperty('comparable_features', 3);
+      if (region === 'CN')
+        expect(retry.structuredContent).toHaveProperty('results.0.failing_coverage_percent', 6.648);
+    },
+  );
+
+  it.each([
+    {
+      features: ['color-contrast', 'navigator-modelcontext'],
+      usage_region: undefined,
+      reason: 'no browser-compat-data keys',
+    },
+    { features: ['popover', 'has'], usage_region: 'cx', reason: 'no measurements for CX' },
+  ])(
+    'explains missing data without an unusable retry for $features',
+    async ({ features, usage_region, reason }) => {
+      const response = await runToolContract(browsercompatCheckBaseline, {
+        features,
+        usage_region,
+      });
+      const { usageNotice: notice } = noticeSchema.parse(response.structuredContent);
+      expect(notice).toContain(reason);
+      for (const feature of features) expect(notice).toContain(feature);
+      expect(textOf(response)).toContain(notice);
+      expect(textOf(response)).not.toContain('browsercompat_compare_support');
+    },
+  );
+
+  it('preserves measured zeroes and excludes misses and omitted entries from usage guidance', async () => {
+    const { result, output, text } = await contract([
+      'opacity',
+      'http2',
+      'nope-xyz',
+      ...Array<string>(17).fill('has'),
+      'popover',
+    ]);
+    expect(output.results[0]?.usage_percent_excluded).toBe(0);
+    expect(output.results[1]?.usage_percent_excluded).toBe(0.1769);
+    expect(output.omitted_features).toEqual(['popover']);
+    expect(result.structuredContent).not.toHaveProperty('usageNotice');
+    expect(text).toContain('**usage_percent_excluded:** 0%');
+    expect(text).not.toContain('browsercompat_compare_support');
+  });
+
+  it('suggests only the evaluated keys with missing usage at the batch limit', async () => {
+    const keys = Array<string>(20).fill('api.AudioContext.setSinkId');
+    const { result, text } = await contract([...keys, 'popover']);
+    const { usageNotice } = noticeSchema.parse(result.structuredContent);
+    expect(usageNotice).toContain(JSON.stringify({ features: keys, targets: '> 0%' }));
+    expect(usageNotice).not.toContain('popover');
+    expect(text).toContain(usageNotice);
+  });
   it('always echoes data_version and totalCount', async () => {
     const { ctx, result } = await run(['has', 'intersection-observer-v2']);
     expect(getEnrichment(ctx).data_version).toMatchObject({ bcd: '8.1.14' });
@@ -498,7 +602,7 @@ describe('browsercompat_check_baseline — regional audiences (#51)', () => {
     expect(textOf(result)).not.toContain('usage_percent_');
   });
 
-  it.each(['', 'USA', 'ZZ', 'alt-xx'])(
+  it.each([' ', 'USA', 'ZZ', 'alt-xx'])(
     'rejects region %j even without a usage figure',
     async (usage_region) => {
       const result = await runToolContract(browsercompatCheckBaseline, {

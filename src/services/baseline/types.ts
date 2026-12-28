@@ -11,9 +11,10 @@ export type BaselineState = 'widely' | 'newly' | 'limited' | 'not_mapped';
 /** Raw `status.baseline` value as web-features records it. */
 export type RawBaseline = 'high' | 'low' | false;
 
-/** Baseline state plus the dates it crossed, with `≤` bounds passed through verbatim. */
+/** Recorded Baseline dates and a conditional 30-month estimate for newly available features. */
 export interface BaselineInfo {
   date_is_upper_bound?: boolean;
+  expected_high_date?: string;
   high_date?: string;
   since_date?: string;
   state: BaselineState;
@@ -43,7 +44,9 @@ export interface FeatureSupportRow {
 /** Why a feature is discouraged, straight from web-features. */
 export interface DiscouragedInfo {
   according_to: string[];
+  alternatives?: string[];
   reason: string;
+  removal_date?: string;
 }
 
 /** A tracked web platform feature. */
@@ -52,7 +55,7 @@ export interface WebFeature {
   compat_features?: string[];
   description: string;
   description_html: string;
-  discouraged?: { according_to: string[]; reason: string; reason_html: string };
+  discouraged?: DiscouragedInfo & { reason_html: string };
   group?: string[];
   kind: 'feature';
   name: string;
@@ -93,6 +96,7 @@ export interface ResolvedAs {
     | 'web_features_id'
     | 'web_features_id_normalized'
     | 'redirect'
+    | 'caniuse_id'
     | 'search';
 }
 

@@ -97,6 +97,29 @@ describe('resolveFeature — web-features id (step 3) and lowercased retry (step
 });
 
 describe('resolveFeature — redirect follow (step 5)', () => {
+  it('keeps conflicting and unmapped ids, opt-in labels and normalized splits distinct', async () => {
+    for (const id of ['notifications', 'streams', 'canvas']) {
+      for (const input of [id, id.toUpperCase()]) {
+        expect(await resolveFeature(input, OPTS)).toMatchObject({
+          found: true,
+          resolved_as: {
+            baseline_id: id,
+            resolved_via: input === id ? 'web_features_id' : 'web_features_id_normalized',
+          },
+        });
+      }
+    }
+    expect(await resolveFeature('WEBXR', OPTS)).toMatchObject({ found: false });
+    expect(await resolveFeature('webxr', { ...OPTS, resolve: true })).toMatchObject({
+      found: true,
+      resolved_as: { baseline_id: 'webxr-device', resolved_via: 'search' },
+    });
+    expect(await resolveFeature('TEXT-WRAP-STYLE', { ...OPTS, resolve: true })).toMatchObject({
+      found: false,
+      guidance: expect.stringContaining('text-wrap, text-wrap-balance, text-wrap-pretty'),
+    });
+  });
+
   it('follows a single-target moved entry and reports resolved_via redirect', async () => {
     const result = await resolveFeature('display-grid-lanes', OPTS);
     expect(result).toEqual({
@@ -142,6 +165,14 @@ describe('resolveFeature — miss (step 7)', () => {
 });
 
 describe('resolveFeature — resolve: true search fallback (step 6, D6)', () => {
+  it.each([
+    'navigator.clipboard.type_text-html',
+    'navigator.clipboard.clipboardchange_event',
+    'Element: animate;',
+  ])('does not infer a property or method from %s', async (input) => {
+    expect(await resolveFeature(input, { ...OPTS, resolve: true })).toMatchObject({ found: false });
+  });
+
   it('resolves an unambiguous top hit — ":has()" (tier 2, single row)', async () => {
     const result = await resolveFeature(':has()', { ...OPTS, resolve: true });
     expect(result).toEqual({

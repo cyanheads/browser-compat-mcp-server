@@ -13,7 +13,27 @@ import { getBaselineService } from '@/services/baseline/baseline-service.js';
 import { getBcdService } from '@/services/bcd/bcd-service.js';
 
 describe('support contract regressions', () => {
+  it.each([
+    { tool: browsercompatSearchFeatures, input: { query: 'has' } },
+    { tool: browsercompatGetFeature, input: { feature: 'has' } },
+    { tool: browsercompatCheckBaseline, input: { features: ['has'] } },
+    { tool: browsercompatCompareSupport, input: { features: ['has'], targets: 'defaults' } },
+  ])('#56 treats unused form fields as omitted on $tool.name', async ({ tool, input }) => {
+    const control = await runToolContract(tool, input);
+    expect(control.isError).not.toBe(true);
+    const form = Object.fromEntries(Object.keys(tool.input.shape).map((name) => [name, '']));
+    const response = await runToolContract(tool, { ...form, ...input });
+    expect(response.isError).not.toBe(true);
+    expect(response.structuredContent).toEqual(control.structuredContent);
+    expect(response.content).toEqual(control.content);
+  });
+
   it('#8 retains feature discouragement without inventing multi-key status', async () => {
+    const key = await runToolContract(browsercompatGetFeature, { feature: 'api.MutationEvent' });
+    const output = browsercompatGetFeature.output.parse(key.structuredContent);
+    expect(output.discouraged?.according_to).toHaveLength(2);
+    expect(output.status?.discouraged).toEqual(output.discouraged);
+    expect(output.baseline).toEqual({ state: 'limited' });
     const result = await runToolContract(browsercompatGetFeature, { feature: 'webvr' });
     expect(result.isError).not.toBe(true);
     const advisory = (await getBaselineService()).discouraged('webvr');
@@ -27,6 +47,73 @@ describe('support contract regressions', () => {
     expect(text.match(/\*\*Discouraged:\*\*/g)).toHaveLength(1);
     for (const url of advisory?.according_to ?? []) expect(text).toContain(url);
   });
+
+  it.each([
+    ['mutation-events', 'mutation-events'],
+    ['api.MutationEvent', 'mutation-events'],
+    ['webvr', 'webvr'],
+    ['ad-selection', 'ad-selection'],
+    ['accessor-methods', 'accessor-methods'],
+    ['document-colors', 'document-colors'],
+  ])('#53 preserves the complete advisory once for %s', async (feature, id) => {
+    const raw = (await getBaselineService()).feature(id)?.discouraged;
+    if (!raw) throw new Error(`Missing advisory for ${id}`);
+    const { reason_html: _html, ...expected } = raw;
+    const detail = await runToolContract(browsercompatGetFeature, { feature });
+    const batch = await runToolContract(browsercompatCheckBaseline, { features: [feature] });
+    expect(detail.structuredContent).toHaveProperty('discouraged', expected);
+    expect(batch.structuredContent).toHaveProperty('results.0.discouraged', expected);
+    if (feature === 'api.MutationEvent') {
+      expect(detail.structuredContent).toHaveProperty('status.discouraged', expected);
+    }
+    for (const result of [detail, batch]) {
+      const text = result.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
+      expect(text.match(/\*\*Discouraged:\*\*/g)).toHaveLength(1);
+      expect(text).toContain(expected.according_to.map((url) => `<${url}>`).join(', '));
+      if (expected.alternatives) expect(text).toContain(expected.alternatives.join(', '));
+      else expect(text).not.toContain('alternatives:');
+      if (expected.removal_date) expect(text).toContain(`removal_date: ${expected.removal_date}`);
+      else expect(text).not.toContain('removal_date:');
+    }
+  });
+
+  it.each([
+    ['popover', '2025-01-27', '2027-07-27'],
+    ['scroll-driven-animations', '2026-10-27', '2029-04-27'],
+    ['css.types.abs', '2025-06-26', '2027-12-26'],
+    ['clipboard-supports', '2025-03-31', '2027-09-30'],
+  ])(
+    '#62 labels the conditional estimate for %s',
+    async (feature, since_date, expected_high_date) => {
+      const detail = await runToolContract(browsercompatGetFeature, { feature });
+      const batch = await runToolContract(browsercompatCheckBaseline, { features: [feature] });
+      const expected = { state: 'newly', since_date, expected_high_date };
+      expect(detail.structuredContent).toHaveProperty('baseline', expected);
+      expect(batch.structuredContent).toHaveProperty('results.0.baseline', expected);
+      expect(batch.structuredContent).toHaveProperty('all_widely_available', false);
+      for (const result of [detail, batch]) {
+        const text = result.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
+        expect(text).toContain(`expected_high_date ${expected_high_date}`);
+        expect(text).toMatch(/estimate.*continued support.*Firefox ESR/);
+      }
+    },
+  );
+
+  it.each(['has', 'api.AudioContext.setSinkId', 'webextensions.api.action.ColorArray', 'nope-xyz'])(
+    'omits projections and discouragement for %s on both tools',
+    async (feature) => {
+      for (const response of [
+        await runToolContract(browsercompatGetFeature, { feature }),
+        await runToolContract(browsercompatCheckBaseline, { features: [feature] }),
+      ]) {
+        expect(response.isError).not.toBe(true);
+        expect(JSON.stringify(response.structuredContent)).not.toMatch(
+          /expected_high_date|discouraged/,
+        );
+        expect(JSON.stringify(response.content)).not.toMatch(/expected_high_date|Discouraged:/);
+      }
+    },
+  );
 
   it('#11 retains unavailable support metadata on both consumption paths', async () => {
     const result = await runToolContract(browsercompatGetFeature, {

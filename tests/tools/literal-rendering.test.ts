@@ -18,6 +18,42 @@ const literal = '<dialog> **literal** [label](https://example.test/a_b?q=1&x=2) 
 const escaped = '&lt;dialog&gt; \\*\\*literal\\*\\* \\[label\\]';
 
 describe('#9 literal rendering', () => {
+  it.each([
+    ['html.elements.a.implicit_noopener', 'target="_blank" implies rel="noopener" behavior'],
+    [
+      'css.properties.hyphens.language_bulgarian',
+      'Hyphenation dictionary for Bulgarian (bg, bg-*)',
+    ],
+  ])(
+    'preserves both descriptions of %s and escapes key text in Markdown',
+    async (feature, key_description) => {
+      const detail = await runToolContract(browsercompatGetFeature, { feature });
+      const search = await runToolContract(browsercompatSearchFeatures, {
+        query: feature,
+        limit: 1,
+      });
+      const expected = { description: expect.any(String), key_description };
+      expect(detail.structuredContent).toMatchObject(expected);
+      expect(search.structuredContent).toMatchObject({
+        results: [{ ...expected, matched_on: 'bcd_key' }],
+      });
+      for (const r of [detail, search]) {
+        expect(r.content.filter((c) => c.type === 'text')[0]?.text).toContain(
+          markdownText(key_description),
+        );
+      }
+    },
+  );
+
+  it('points multi-key callers to the resolved id, per-state filter and single-key records', async () => {
+    const r = await runToolContract(browsercompatGetFeature, { feature: 'FETCH' });
+    const text = r.content.filter((c) => c.type === 'text')[0]?.text;
+    expect(text).toContain('browsercompat_search_features');
+    expect(text).toContain('query: "fetch"');
+    expect(text).toContain('baseline');
+    expect(text).toContain('browsercompat_get_feature');
+  });
+
   it('escapes all reference fields and the attribution trailer while keeping structured values unchanged', async () => {
     const result = await runToolContract(
       {

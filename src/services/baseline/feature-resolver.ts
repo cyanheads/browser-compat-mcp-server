@@ -1,7 +1,7 @@
 /**
  * @fileoverview The shared feature resolver every tool runs its `feature`
  * string through: exact BCD key, exact web-features id, lowercased id, redirect
- * follow, then an exact-match hint or opt-in resolution for a single entity.
+ * follow, unique Can I Use id, then an exact-match hint or opt-in resolution for a single entity.
  * @module services/baseline/feature-resolver
  */
 
@@ -10,9 +10,9 @@ import type { FeatureResolution, ResolvedAs } from '@/services/baseline/types.js
 import { getBcdService } from '@/services/bcd/bcd-service.js';
 import { getSearchService } from '@/services/search/search-service.js';
 
-/** Guidance returned when nothing in either namespace matched the caller's string. */
+/** Guidance returned when no identifier matched the caller's string. */
 function missGuidance(input: string, namespaceCount: number): string {
-  return `No BCD key or web-features id matched "${input}". Call browsercompat_search_features with a plain-language name, or browsercompat_list_reference with topic bcd_namespaces to see the ${namespaceCount} top-level namespaces.`;
+  return `No BCD key, web-features id or unique Can I Use id matched "${input}". Call browsercompat_search_features with a plain-language name, or browsercompat_list_reference with topic bcd_namespaces to see the ${namespaceCount} top-level namespaces.`;
 }
 
 /** Whether to accept a search match and which tool to name in split guidance. */
@@ -83,6 +83,9 @@ export async function resolveFeature(
     }
     return fromFeatureId(matchedId, via);
   }
+
+  const alias = baseline.caniuseTarget(trimmed);
+  if (alias !== undefined) return fromFeatureId(alias, 'caniuse_id');
 
   const top = (await getSearchService()).exactMatches(trimmed);
   // One feature label can cover many keys. Count entities across the complete tier.

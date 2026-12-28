@@ -480,7 +480,7 @@ describe('#43 and #44 — audience-weighted failing coverage', () => {
     expect(texts(result).join('\n')).toContain('(reason invalid_target_query)');
   });
 
-  it.each(['ZZ', 'my stats', 'C!N', 'alt-xx', ''])(
+  it.each(['ZZ', 'my stats', 'C!N', 'alt-xx', ' '])(
     'rejects unavailable or malformed usage region %j',
     async (usage_region) => {
       const result = await runToolContract(browsercompatCompareSupport, {

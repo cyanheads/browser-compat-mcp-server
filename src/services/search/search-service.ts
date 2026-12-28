@@ -6,10 +6,12 @@
  * @module services/search/search-service
  */
 
-import { getBaselineService } from '@/services/baseline/baseline-service.js';
-import type { BaselineState, WebFeature } from '@/services/baseline/types.js';
+import { type BaselineService, getBaselineService } from '@/services/baseline/baseline-service.js';
+import type { BaselineState } from '@/services/baseline/types.js';
 import { getBcdService } from '@/services/bcd/bcd-service.js';
 import { getTargetsService } from '@/services/targets/targets-service.js';
+import { cssMatch, cssNotation, suffixMatches } from './code-notation.js';
+import { groupsFor } from './feature-groups.js';
 import type { IndexRow, MatchedOn, SearchFilters, SearchHit } from './types.js';
 
 export { normalizeBcdText as stripTags } from '@/services/bcd/bcd-text.js';
@@ -142,8 +144,9 @@ function queryTerm(token: string): QueryTerm {
  * `Array.prototype.at()` and `display: grid` read as `array.at` and `display.grid`.
  */
 export function querySegments(value: string): string[] {
-  const segments = value
-    .trim()
+  const text = value.trim();
+  const declaration = /^[\w-]+\s*:\s*[\w-]+\s*;$/.test(text);
+  const segments = (declaration ? text.slice(0, -1) : text)
     .replace(/\(\)$/, '')
     .toLowerCase()
     .split(/[\s.:]+/)
@@ -181,43 +184,48 @@ function containsAll(fieldTokens: string[], terms: QueryTerm[]): boolean {
   return true;
 }
 
+function addToIndex<T>(index: Map<string, T[]>, key: string, value: T): void {
+  const bucket = index.get(key);
+  if (bucket) bucket.push(value);
+  else index.set(key, [value]);
+}
+
 /** Ranked, filterable index over every searchable entity. */
 export class SearchService {
   private readonly rows: IndexRow[];
-  private readonly byBcdKey: Map<string, IndexRow>;
-  private readonly byFeatureId: Map<string, IndexRow[]>;
-  private readonly aliasToTarget: Map<string, string>;
-  private readonly exactNames: Map<string, IndexRow[]>;
+  private readonly baseline: BaselineService;
+  private readonly byBcdKey = new Map<string, IndexRow>();
+  private readonly byFeatureId = new Map<string, IndexRow[]>();
+  private readonly exactNames = new Map<string, IndexRow[]>();
+  private readonly css = new Map<string, IndexRow>();
   /** Rows keyed by the lowercased last segment of their BCD key, with the whole key's segments. */
-  private readonly byLastSegment: Map<string, { row: IndexRow; segments: string[] }[]>;
+  private readonly byLastSegment = new Map<string, { row: IndexRow; segments: string[] }[]>();
 
-  constructor(rows: IndexRow[], aliasToTarget: Map<string, string>) {
+  constructor(rows: IndexRow[], baseline: BaselineService) {
+    this.baseline = baseline;
     this.rows = rows;
-    this.aliasToTarget = aliasToTarget;
-    this.byBcdKey = new Map();
-    this.byFeatureId = new Map();
-    this.exactNames = new Map();
-    this.byLastSegment = new Map();
     for (const row of rows) {
       if (row.bcd_key !== undefined) {
         this.byBcdKey.set(row.bcd_key, row);
+        const spelling = cssNotation(row);
+        if (spelling) this.css.set(spelling.toLowerCase(), row);
         const segments = row.bcd_key.toLowerCase().split('.');
         const last = segments[segments.length - 1] as string;
-        const bucket = this.byLastSegment.get(last);
-        if (bucket) bucket.push({ row, segments });
-        else this.byLastSegment.set(last, [{ row, segments }]);
+        addToIndex(this.byLastSegment, last, { row, segments });
       }
       if (row.baseline_id !== undefined) {
-        const bucket = this.byFeatureId.get(row.baseline_id);
-        if (bucket) bucket.push(row);
-        else this.byFeatureId.set(row.baseline_id, [row]);
+        addToIndex(this.byFeatureId, row.baseline_id, row);
       }
       for (const label of [row.name, row.caniuse_title]) {
-        if (label === undefined) continue;
-        const key = label.toLowerCase();
-        const bucket = this.exactNames.get(key);
-        if (bucket) bucket.push(row);
-        else this.exactNames.set(key, [row]);
+        if (label !== undefined) addToIndex(this.exactNames, label.toLowerCase(), row);
+      }
+    }
+    // Shared keys retain one owner for their fields and filters, but belong to every declaring id.
+    for (const [id, entry] of Object.entries(baseline.features)) {
+      if (entry.kind !== 'feature') continue;
+      for (const key of entry.compat_features ?? []) {
+        const row = this.byBcdKey.get(key);
+        if (row && row.baseline_id !== id) addToIndex(this.byFeatureId, id, row);
       }
     }
   }
@@ -242,26 +250,33 @@ export class SearchService {
     const exactKeyRow = this.byBcdKey.get(trimmed);
     if (exactKeyRow) consider(exactKeyRow, 1, 'bcd_key');
 
-    const aliasTarget = this.aliasToTarget.get(trimmed);
-    for (const id of [trimmed, aliasTarget]) {
-      if (id === undefined) continue;
-      for (const row of this.byFeatureId.get(id) ?? []) consider(row, 1, 'baseline_id');
-    }
-
     const lower = trimmed.toLowerCase();
+    const alias = this.baseline.caniuseTarget(lower);
+    const redirects = this.baseline.redirectTargets(lower);
+    const redirect = redirects.length === 1 ? redirects[0] : undefined;
+    const id = redirect ?? alias ?? lower;
+    for (const row of this.byFeatureId.get(id) ?? []) {
+      consider(row, 1, alias === undefined ? 'baseline_id' : 'caniuse_id');
+    }
     for (const row of this.exactNames.get(lower) ?? []) {
       consider(row, 2, row.name?.toLowerCase() === lower ? 'name' : 'caniuse_title');
     }
 
-    const segments = querySegments(trimmed);
-    const lastSegment = segments[segments.length - 1];
-    if (segments.length >= MIN_SUFFIX_SEGMENTS && lastSegment !== undefined) {
-      for (const candidate of this.byLastSegment.get(lastSegment) ?? []) {
-        const start = candidate.segments.length - segments.length;
-        if (start < 0) continue;
-        if (segments.every((segment, index) => candidate.segments[start + index] === segment)) {
-          consider(candidate.row, 2, 'path_suffix');
-        }
+    if (lower.startsWith('@') || lower.startsWith(':')) {
+      const row = cssMatch(lower, this.css, terms !== undefined);
+      if (row) consider(row, 2, 'path_suffix');
+    } else {
+      const segments = querySegments(trimmed);
+      const candidates = this.byLastSegment.get(segments.at(-1) ?? '');
+      if (segments.length >= MIN_SUFFIX_SEGMENTS && candidates) {
+        for (const row of suffixMatches(
+          trimmed,
+          segments,
+          candidates,
+          this.byBcdKey,
+          terms !== undefined,
+        ))
+          consider(row, 2, 'path_suffix');
       }
     }
 
@@ -275,7 +290,10 @@ export class SearchService {
         consider(row, 4, 'path_segment');
         continue;
       }
-      if (containsAll(row.descriptionTokens, terms)) {
+      if (
+        containsAll(row.descriptionTokens, terms) ||
+        (row.keyDescriptionTokens && containsAll(row.keyDescriptionTokens, terms))
+      ) {
         consider(row, 5, 'description');
         continue;
       }
@@ -334,7 +352,7 @@ export class SearchService {
 function namesFeature({ tier, matched_on, row }: SearchHit): boolean {
   return (
     tier <= 2 &&
-    (matched_on === 'baseline_id' || matched_on === 'name') &&
+    (matched_on === 'baseline_id' || matched_on === 'caniuse_id' || matched_on === 'name') &&
     row.baseline_id !== undefined &&
     row.bcd_key?.endsWith(`.${row.baseline_id}`) === true
   );
@@ -366,19 +384,6 @@ async function loadSearchService(): Promise<SearchService> {
     return undefined;
   };
 
-  /** A feature's own groups plus every ancestor, so a filter on a parent reaches its descendants. */
-  const groupsFor = (feature: WebFeature | undefined): string[] => {
-    const expanded = new Set<string>();
-    for (const start of feature?.group ?? []) {
-      let id: string | undefined = start;
-      while (id !== undefined && !expanded.has(id)) {
-        expanded.add(id);
-        id = baseline.groups[id]?.parent;
-      }
-    }
-    return [...expanded];
-  };
-
   const rows: IndexRow[] = [];
 
   for (const [key, leaf] of bcd.entries()) {
@@ -393,6 +398,12 @@ async function loadSearchService(): Promise<SearchService> {
       ...(featureId === undefined ? {} : { baseline_id: featureId }),
       ...(feature?.name === undefined ? {} : { name: feature.name }),
       ...(description === undefined ? {} : { description }),
+      ...(leaf.description === undefined || leaf.description === description
+        ? {}
+        : {
+            key_description: leaf.description,
+            keyDescriptionTokens: indexTokens(leaf.description),
+          }),
       ...(caniuseTitle === undefined ? {} : { caniuse_title: caniuseTitle }),
       ...(leaf.mdn_url === undefined ? {} : { mdn_url: leaf.mdn_url }),
       baseline_state: baseline.baselineForKey(key).state,
@@ -403,20 +414,13 @@ async function loadSearchService(): Promise<SearchService> {
       caniuseTitleTokens: caniuseTitle === undefined ? [] : indexTokens(caniuseTitle),
       lastSegmentTokens: indexTokens(segments[segments.length - 1] as string),
       pathTokens: indexTokens(key),
-      groups: groupsFor(feature),
+      groups: groupsFor(baseline, feature),
       snapshots: [...(feature?.snapshot ?? [])],
     });
   }
 
-  const aliasToTarget = new Map<string, string>();
   for (const [id, entry] of Object.entries(baseline.features)) {
-    if (entry.kind !== 'feature') {
-      const targetsForAlias = baseline.redirectTargets(id);
-      const single = targetsForAlias.length === 1 ? targetsForAlias[0] : undefined;
-      if (single !== undefined) aliasToTarget.set(id, single);
-      continue;
-    }
-    if (entry.compat_features && entry.compat_features.length > 0) continue;
+    if (entry.kind !== 'feature' || entry.compat_features?.length) continue;
     const caniuseTitle = titleFor(id);
     rows.push({
       baseline_id: id,
@@ -430,12 +434,12 @@ async function loadSearchService(): Promise<SearchService> {
       caniuseTitleTokens: caniuseTitle === undefined ? [] : indexTokens(caniuseTitle),
       lastSegmentTokens: indexTokens(id),
       pathTokens: indexTokens(id),
-      groups: groupsFor(entry),
+      groups: groupsFor(baseline, entry),
       snapshots: [...(entry.snapshot ?? [])],
     });
   }
 
-  return new SearchService(rows, aliasToTarget);
+  return new SearchService(rows, baseline);
 }
 
 /** Promise-memoized accessor — the first caller pays the index build. */

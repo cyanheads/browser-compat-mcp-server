@@ -76,7 +76,56 @@ describe('browsercompat_get_feature — miss (D7: a result, not a throw)', () =>
   });
 });
 
-describe('browsercompat_get_feature — no_compat_data (20 compat_features-less features)', () => {
+describe('browsercompat_get_feature — specification sources', () => {
+  it.each([
+    ['grid', 'grid'],
+    ['GRID', 'grid'],
+    ['masonry', 'grid-lanes'],
+    ['Container queries (size)', 'container-queries'],
+    ['http2', 'http2'],
+    ['jpegxl', 'jpegxl'],
+    ['meta-application-title', 'meta-application-title'],
+    ['switch-control', 'switch-control'],
+    ['typed-arrays', 'typed-arrays'],
+  ])('returns every feature specification for %s regardless of key paging', async (feature, id) => {
+    const specs = (await getBaselineService()).feature(id)?.spec;
+    if (!specs?.length) throw new Error(`Missing specifications for ${id}`);
+    for (const compat_keys_offset of [0, 5000]) {
+      const response = await runToolContract(browsercompatGetFeature, {
+        feature,
+        resolve: feature === 'Container queries (size)',
+        compat_keys_offset,
+      });
+      expect(response.structuredContent).toHaveProperty('spec_urls', specs);
+      expect(textOf(response)).toContain(`Spec: ${specs.map((url) => `<${url}>`).join(' · ')}`);
+    }
+  });
+
+  it.each([
+    'css.properties.hyphens.language_bulgarian',
+    'mediatypes.image.jxl',
+    'JPEG XL',
+    'text-wrap-style',
+    'nope-xyz',
+  ])('never borrows a feature link for a key or miss (%s)', async (feature) => {
+    const response = await runToolContract(browsercompatGetFeature, { feature, resolve: true });
+    const output = browsercompatGetFeature.output.parse(response.structuredContent);
+    expect(output.found).toBe(!['text-wrap-style', 'nope-xyz'].includes(feature));
+    if (output.found) expect(output.resolved_as?.bcd_key).toBeTypeOf('string');
+    expect(output).not.toHaveProperty('spec_urls');
+    expect(textOf(response)).not.toContain('Spec:');
+  });
+
+  it('prefers the sole key’s own specification', async () => {
+    const response = await runToolContract(browsercompatGetFeature, { feature: 'has' });
+    expect(response.structuredContent).toHaveProperty('spec_urls', [
+      'https://drafts.csswg.org/selectors/#relational',
+    ]);
+    expect(textOf(response)).toContain('Spec: <https://drafts.csswg.org/selectors/#relational>');
+  });
+});
+
+describe('browsercompat_get_feature — no_compat_data', () => {
   it('intersection-observer-v2 resolves found: true, outcome no_compat_data, empty compat_keys, and guidance', async () => {
     const { result } = await run({ feature: 'intersection-observer-v2' });
     expect(result).toMatchObject({
@@ -89,7 +138,7 @@ describe('browsercompat_get_feature — no_compat_data (20 compat_features-less 
     });
     expect(result.support).toBeUndefined();
     expect(result.status).toBeUndefined();
-    expect(result.guidance).toContain('browsercompat_check_baseline');
+    expect(result.guidance).toMatch(/no per-browser support to report\.$/);
   });
 });
 
@@ -111,7 +160,7 @@ describe('browsercompat_get_feature — multi-key ids (D26 as amended by D53, Co
     expect(result.support).toBeUndefined();
     expect(result.status).toBeUndefined();
     expect(result.mdn_url).toBeUndefined();
-    expect(result.spec_urls).toBeUndefined();
+    expect(result.spec_urls).toEqual(['https://drafts.csswg.org/css-grid-3/']);
     expect(result.compat_keys).toHaveLength(83);
     expect(result.compat_keys_total).toBe(83);
     expect(result).not.toHaveProperty('compat_keys_next_offset');
@@ -142,7 +191,7 @@ describe('browsercompat_get_feature — multi-key ids (D26 as amended by D53, Co
     expect(text).toContain(
       [
         '## Feature-level support (web-features, Baseline core browsers)',
-        'web-features’ release for the feature as a whole, not for any one key — a key in compat_keys can differ either way. Call browsercompat_get_feature with one of compat_keys for a key-level answer.',
+        'Individual keys can differ from the feature release. Call browsercompat_search_features with query: "paint-order" for per-key Baseline states and support summaries. Filter by baseline and follow nextOffset as offset while matched_on is baseline_id. Call browsercompat_get_feature with one of compat_keys for a key-level answer.',
         ...(rows ?? []).map(formatFeatureSupportRow),
         '',
         '**compat_keys:** ',
@@ -376,7 +425,7 @@ describe('browsercompat_get_feature — format()', () => {
     const blocks = browsercompatGetFeature.format?.(result);
     const text = (blocks?.[0] as { text: string } | undefined)?.text;
     expect(text).toContain('**compat_keys:** none — this entry owns no browser-compat-data keys');
-    expect(result.guidance).toContain('browsercompat_check_baseline');
+    expect(result.guidance).toMatch(/no per-browser support to report\.$/);
     expect(text).toContain(result.guidance);
   });
 
