@@ -4,7 +4,7 @@ description: Assess concrete web code against a project's browser target policy 
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.2"
+  version: "1.3"
 ---
 
 ## Scope
@@ -15,14 +15,16 @@ Use this guide when reviewing the browser requirements of code being written or 
 
 `browsercompat_search_features` yields BCD keys for individual APIs, attributes, values, and other subfeatures, and web-features ids for broader capabilities. Keep BCD key casing exactly as returned: `api.Crypto` and `api.crypto` are different entries.
 
-Choose the identifier that matches the code's dependency. A feature id such as `grid` answers for the capability as a whole; it does not establish support for every key it owns. Use `browsercompat_get_feature` to inspect its `compat_keys`, then select the key for the actual behavior. Use `browsercompat_list_reference` to resolve browser and group vocabulary rather than translating ids by guesswork.
+A feature ID such as `grid` answers for the capability as a whole. To check which parts lag, search for the canonical `resolved_as.baseline_id`. Page with `nextOffset` as `offset` while `matched_on` is `baseline_id`. Add `baseline: "limited"` to isolate limited keys. A shared key can display a different owner. Inspect the relevant key with `browsercompat_get_feature` before deciding whether the code needs a fallback.
+
+Linter reports often use caniuse IDs. Check the resolved feature before relying on the answer. `css-has` maps to `has`, but `notifications` and `streams` already name web-features entries and keep those meanings. Search can recognize the outer rule in `@media (prefers-reduced-motion: reduce)`. Check the media feature itself before concluding that the condition works.
 
 ## Gates
 
 1. Establish the project's browser target policy before making a project shipping claim. Baseline describes general availability across its core browsers; it does not replace the project's explicit targets. If the policy is unknown, report the available evidence and leave the project verdict unresolved.
 2. Match the evidence to the code's behavior before accepting a feature-level answer. When a multi-key id cannot answer for the required browser or subfeature, inspect its keys and compare the relevant BCD key. Keep the target policy intact; excluding unchecked browsers to obtain a pass changes the question.
 3. Separate lack of evidence from evidence of no support. A miss asks for identifier discovery; `not_mapped` means no Baseline mapping; `no_compat_data` means no per-browser compatibility record; an unchecked target remains unresolved. None alone proves that the browser cannot run the feature. When a search names matches outside the active filters, drop those filters to inspect them. If the query has no matches anywhere, try the property, method, or element name on its own.
-4. Assess deprecation and discouragement separately from availability. `all_widely_available` does not account for either advisory, and an omitted status field does not establish that a feature is recommended.
+4. Assess deprecation and discouragement separately from availability. `all_widely_available` ignores both. A removal date may be planned. Check each suggested replacement against the same targets and confirm it covers the behavior the code uses.
 5. For an older target, inspect the statement behind its verdict before recommending a prefix, flag, or fallback. A current-browser support row can select a different statement from the one relevant to that historical release. Preserve partial-support qualifiers and version bounds when describing the result.
 6. Complete the requested feature set before giving an aggregate decision: entries in `omitted_features` still need another call. Use whole-query verdicts and failure totals for the decision; page target rows only when their individual evidence is needed.
 7. Carry the snapshot date or dataset versions into conclusions about recent browser changes. When the returned snapshot cannot establish a recent release's behavior, verify current primary evidence before giving a definitive answer.
@@ -35,7 +37,15 @@ Read the code to identify the exact API, property value, attribute, or subfeatur
 
 ### Review a change for shipping
 
-Use `browsercompat_check_baseline` for availability and advisories across the identified features, then `browsercompat_compare_support` for the project's targets. Read `failing_coverage_percent` for the traffic a failure affects, then use `failing_ranges` to identify the affected versions. For a regional audience, pass the same `usage_region` to both calls. Baseline’s `usage_percent_excluded` covers the full tracked audience, while `failing_coverage_percent` counts only failures among the selected targets. Keep unchecked targets and untracked traffic separate. A regional clause in `targets` selects versions and leaves the default weights global. Inspect target rows and the full feature record only where needed to decide whether the code requires a fallback, a different feature, or a stated browser restriction. A fallback needs its own compatibility assessment; this server does not prove that the application selects it correctly.
+Use `browsercompat_check_baseline` for availability and advisories, then `browsercompat_compare_support` for the project’s targets. Read `failing_coverage_percent` for the traffic a failure affects and `failing_ranges` for the affected versions. For a regional audience, pass the same `usage_region` to both calls. Baseline’s `usage_percent_excluded` covers the full tracked audience, while `failing_coverage_percent` counts only failures among the selected targets. A fallback needs its own compatibility assessment.
+
+When a figure is missing, follow `usageNotice` where it gives a comparison. For traffic in China, `targets: "> 0% in CN"` selects locally used versions and `usage_region: "CN"` weights them. Keep failures, unchecked targets and untracked traffic separate. Leave the cost unknown for an audience with no measurements.
+
+### Find what changed
+
+For a release inventory, omit `query` and pass `added_in`, for example `safari 27.3`. Check the resolved versions, especially on Android. A `≤` version is an upper bound. For a specific change inside an older feature, repeat the search with a query. `fetch` predates `api.Request.duplex`, so browsing the release alone misses that key.
+
+For dates, choose the milestone first. `baseline: "widely"` with `date_from` filters on recorded wide availability. Other dated searches use the start of Baseline support. Treat `expected_high_date` as a planning estimate until the feature reaches `widely`.
 
 ### Diagnose a historical browser failure
 

@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[![npm](https://img.shields.io/npm/v/@cyanheads/browser-compat-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/browser-compat-mcp-server) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.5.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4%2B-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![npm](https://img.shields.io/npm/v/@cyanheads/browser-compat-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/browser-compat-mcp-server) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.6.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![Bun](https://img.shields.io/badge/Bun-v1.5.0%2B-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
 </div>
 
@@ -40,7 +40,7 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 | `browsercompat_list_reference` | Enumerate the reference vocabulary the other tools expect — BCD namespaces and browser ids, browserslist agents, Baseline states, groups, and ECMAScript snapshots. |
 | `browsercompat_get_feature` | Full compatibility record for one feature: Baseline state, standards status, per-browser versions with flags and prefixes, MDN and specification links. |
 | `browsercompat_check_baseline` | Ship-or-not across up to 20 features per call: Baseline state and date, the limiting browser, deprecation flags, and the traffic share requiring it would exclude. |
-| `browsercompat_search_features` | Find features by plain name, keyword, or code notation when the canonical key is unknown, ranked with the field that matched, filterable by group or ECMAScript snapshot, and pageable. |
+| `browsercompat_search_features` | Find keys by name, code or ID, or browse features by Baseline date, browser release, namespace, group or ECMAScript snapshot. |
 | `browsercompat_compare_support` | Check features against an explicit browserslist target query: a whole-query verdict, evaluated coverage, and failing version runs per feature. |
 
 ---
@@ -56,26 +56,31 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 
 ### `browsercompat_get_feature` <sub>tool</sub>
 
-- One `feature`, 1–200 characters: a BCD key (`css.selectors.has`) or web-features id (`has`). `resolve: true` (off by default) also accepts a name or notation when it matches exactly one feature. `include_runtimes: true` adds `bun`, `deno`, `nodejs`, and `oculus` support rows.
+- Pass a BCD key (`css.selectors.has`), web-features ID (`has`) or mapped caniuse ID (`css-has`) as `feature` (1–200 characters). `resolve: true` also accepts an exact name or notation that identifies one feature or key. `include_runtimes: true` adds `bun`, `deno`, `nodejs` and `oculus` support rows.
 - `outcome` is `found`, `no_compat_data`, or `miss`; a miss returns `found: false` with `guidance`, and whitespace-only input returns `invalid_feature_input`. Each `support` row gives the newest release's statement, with the other BCD statements for that browser in `other_statements`. When a miss has a single exact match, `guidance` names the key or id and suggests `resolve: true`. The same rule applies to Baseline checks and target comparisons.
-- A multi-key id such as `grid` returns `feature_support` (one row per Baseline core browser) instead of `support`, `status`, `mdn_url`, and `spec_urls`; call one of its `compat_keys` for a key-level answer. `compat_keys` and `subkeys` page 100 at a time with `compat_keys_offset` and `subkeys_offset` (default 0). `limiting_browser` is the Baseline core browser with the newest required release.
+- An ID with several keys, such as `grid`, returns `feature_support` for the seven Baseline core browsers. Search for the ID to see each key’s Baseline state and versions. Use a key to inspect its `support`, `status` and `mdn_url`. `compat_keys` and `subkeys` page 100 at a time with `compat_keys_offset` and `subkeys_offset` (default 0). `limiting_browser` names the core browser with the newest required release.
+- `key_description` gives the key’s own text when `description` describes the broader feature. `spec_urls` uses the key’s specifications when available. An ID can also supply its feature’s own links, even when it has no keys.
 
 ---
 
 ### `browsercompat_check_baseline` <sub>tool</sub>
 
-- BCD keys or web-features ids, 1–200 characters each. Up to 100 are accepted and the first 20 are evaluated in input order; the rest come back verbatim in `omitted_features`. More than 100 is rejected, and a whitespace-only entry returns `invalid_feature_input`.
+- Send up to 100 BCD keys, web-features IDs or mapped caniuse IDs of 1–200 characters each. The first 20 are evaluated in order. The rest come back verbatim in `omitted_features`. A whitespace-only entry returns `invalid_feature_input`.
 - Results carry Baseline state and dates, `limiting_browser`, `deprecated`, `experimental`, and `discouraged`, plus `usage_percent_excluded`, `usage_percent_prefixed`, and `usage_source` where caniuse covers the feature. `usage_percent_excluded` is the traffic without default, unprefixed, unflagged support; `usage_percent_prefixed` is the part of it a vendor prefix recovers. For a feature whose keys all use a vendor prefix, that spelling counts as supported. Usage is omitted when unavailable or when a BCD key is only part of the feature.
-- Set `usage_region` to a bundled country or region such as `CN` or `alt-as` to weight both figures. Omit it for global traffic. The response echoes the normalized region even when the region has no measured traffic and usage figures are omitted. An invalid or unavailable region returns `unknown_region`. Baseline status stays the same.
-- `all_widely_available` is true only when every entry resolves at `widely` and none was omitted; it does not assess deprecation.
+- Set `usage_region` to a bundled country or region such as `CN` or `alt-as` to weight both figures. Omission and `""` select global traffic. The response echoes the normalized region even when it has no measured traffic. Whitespace-only, malformed or unavailable codes return `unknown_region`.
+- `usageNotice` identifies evaluated features without a figure and gives a comparison query where one can help. For China, use both `targets: "> 0% in CN"` to select versions and `usage_region: "CN"` to weight them. Read failing and unchecked shares separately.
+- Both Baseline checks and feature records show `expected_high_date` for newly available features with a start date. The estimate assumes continued support and Firefox ESR eligibility. `discouraged` can include replacement IDs in `alternatives` and an expected or actual `removal_date`. `all_widely_available` requires every entry to resolve at `widely` with none omitted. It ignores advisories and projections.
 
 ---
 
 ### `browsercompat_search_features` <sub>tool</sub>
 
-- `query`, 1–100 characters, accepts names, keywords, or notation such as `Array.prototype.at`, `display: grid`, or `<dialog>`. Combine `namespace` (12 BCD namespaces), `baseline` (`widely`, `newly`, `limited`, `not_mapped`), `group` (including nested groups), and `snapshot` (such as `ecmascript-2023`). For an exact feature id or name, a key ending in the feature id ranks ahead of shorter related paths. For example, `nesting` puts `css.selectors.nesting` first.
-- `matched_on` says why a result ranked where it did, and `support_summary` covers the seven Baseline core browsers: `Firefox 33 (flagged)`, `Safari 3 (prefixed)`, `Chrome 94 (partial)`, and `Edge ≤18` preserve the selected verdict and addition bound; `—` means unsupported, removed, or preview-only, and `?` means unknown. Typed failures: `invalid_query` (zero searchable tokens), `unknown_group`, `unknown_snapshot`.
-- Page with `limit` (default 10, 1–1000; `cap` reports the requested size) and `offset` (default 0); `totalCount` and `nextOffset` drive paging. When filters exclude every match, the notice gives the count available without them. A query with no matches anywhere gets spelling and discovery guidance.
+- With a `query` (1–100 characters), search for names, IDs, keywords or code such as `navigator.clipboard.writeText`, `Array.prototype.at()`, `display: grid;`, `@media`, `:focus` or `<dialog>`. An exact ID ranks its keys first. `nesting` puts `css.selectors.nesting` first. `key_description` shows a key’s own text alongside the feature description when both exist.
+- Omit `query` or pass `""` with a filter to browse one row per feature, newest date first. Combine `namespace`, `baseline`, `group` (including nested groups), `snapshot` (such as `ecmascript-2023`), dates and `added_in`. `not_mapped` requires a query.
+- `date_from` and `date_to` are inclusive YYYY-MM-DD bounds on `since_date`, or on `high_date` with `baseline: "widely"`. A `≤` date compares on its printed day. `limited` and `not_mapped` have no Baseline date.
+- `added_in` takes a self-contained browserslist query. `{"added_in":"safari 27.3"}` lists features first supported in that release. Add `"query":"duplex"` to find `api.Request.duplex`, a later addition to `fetch`. Only core browsers count. Check the resolved releases because browserslist can substitute a newer mobile version.
+- `matched_on` explains the ranking or reports `filters` for browsing. `support_summary` covers the seven core browsers. Key results preserve qualifiers such as `Firefox 33 (flagged)`, `Safari 3 (prefixed)`, `Chrome 94 (partial)` and `Edge ≤18`. For these rows `—` means unsupported, removed or preview-only, and `?` means unknown.
+- Page with `limit` (default 10, range 1–1000) and `offset` (default 0). `cap` reports the requested size. Pass `nextOffset` as `offset` until the page reaches `totalCount`. For a multi-key ID, follow the initial `baseline_id` matches to see all its keys. A search can include tagged keys beyond `compat_keys_total`.
 
 ---
 
@@ -94,7 +99,7 @@ The [browser-compat-guide](./skills/browser-compat-guide/SKILL.md) covers assess
 | [`@mdn/browser-compat-data`](https://github.com/mdn/browser-compat-data) | `^8.1.14` | CC0-1.0 | Per-browser support, standards status, MDN and specification links |
 | [`web-features`](https://github.com/web-platform-dx/web-features) | `^3.51.0` | Apache-2.0 | Baseline state and dates, feature-level core-browser support, discouraged flags, groups, ECMAScript snapshots |
 | [`caniuse-lite`](https://github.com/browserslist/caniuse-lite) | `^1.0.30001835` | CC-BY-4.0 | Usage weighting, plus feature titles for the search index |
-| [`browserslist`](https://github.com/browserslist/browserslist) | `^4.29.6` | MIT | Target query resolution and coverage figures |
+| [`browserslist`](https://github.com/browserslist/browserslist) | `^4.30.0` | MIT | Target query resolution and coverage figures |
 
 CC BY 4.0 requires attribution wherever the caniuse data travels, so responses carrying global usage figures carry this attribution: `Usage data from caniuse.com, © Can I Use contributors, CC BY 4.0. Figures are percentage points of global traffic. The bundled data tracks ~97.5% of global traffic; the remainder is untracked and unknown.` Regional Baseline checks and comparisons name the selected audience and its tracked share. All values are raw percentage points of that audience’s traffic. Full license texts and notices are in [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md).
 
@@ -107,8 +112,8 @@ Built on [`@cyanheads/mcp-ts-core`](https://github.com/cyanheads/mcp-ts-core): s
 Browser-compat-specific:
 
 - All four datasets are bundled and loaded in process — no external data requests or configuration required
-- Baseline is read per browser-compat-data key from `status.by_compat_key`, never rolled up from the feature level, because keys under one feature legitimately disagree
-- Every tool resolves a feature the same way: exact BCD key, then web-features id, then a `moved` redirect
+- A search hit for a BCD key uses its own `status.by_compat_key` record. Browsing uses the feature record, so a later subfeature can have a different date.
+- Feature lookups try an exact BCD key, then a web-features ID including moves and splits, then a mapped caniuse ID. `notifications` and `streams` retain their web-features meanings.
 - Target versions follow browser-compat-data's release order, with caniuse spellings normalized (`safari 16.0` ↔ `16`)
 
 Agent-friendly output:
@@ -202,7 +207,7 @@ MCP_TRANSPORT_TYPE=http MCP_HTTP_PORT=3010 bun run start:http
 
 ### Prerequisites
 
-- [Bun v1.4.4](https://bun.sh/) or higher (or Node.js v24+).
+- [Bun v1.5.0](https://bun.sh/) or higher (or Node.js v24+).
 - No API keys, accounts, or network access required — every dataset ships with the package.
 
 ### Installation

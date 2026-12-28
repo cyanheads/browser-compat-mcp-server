@@ -1,6 +1,6 @@
 # browser-compat-mcp-server - Directory Structure
 
-Generated on: 2026-12-21 04:43:41
+Generated on: 2026-12-28 13:47:41
 
 ```text
 browser-compat-mcp-server/
@@ -135,7 +135,6 @@ browser-compat-mcp-server/
 │   ├── lint-mcp.ts
 │   ├── lint-packaging.ts
 │   ├── list-skills.ts
-│   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
 ├── skills/
@@ -169,6 +168,10 @@ browser-compat-mcp-server/
 │   │   ├── data-version/
 │   │   │   └── data-version-service.ts
 │   │   ├── search/
+│   │   │   ├── addition-releases.ts
+│   │   │   ├── code-notation.ts
+│   │   │   ├── feature-groups.ts
+│   │   │   ├── filter-results.ts
 │   │   │   ├── search-service.ts
 │   │   │   └── types.ts
 │   │   └── targets/
@@ -214,6 +217,7 @@ browser-compat-mcp-server/
 │   │   ├── browsercompat-compare-support.tool.test.ts
 │   │   ├── browsercompat-get-feature.tool.test.ts
 │   │   ├── browsercompat-list-reference.tool.test.ts
+│   │   ├── browsercompat-search-browse.contract.test.ts
 │   │   ├── browsercompat-search-features.tool.test.ts
 │   │   ├── browsercompat-target-versions.contract.test.ts
 │   │   ├── compat-shapes.test.ts
