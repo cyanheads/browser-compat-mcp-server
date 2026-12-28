@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.4.1](changelog/0.4.x/0.4.1.md) — 2026-12-28
+
+Browse web features by Baseline date or browser release, then search individual keys to see which parts shipped later.
+
 ## [0.4.0](changelog/0.4.x/0.4.0.md) — 2026-12-20 · ⚠️ Breaking
 
 Baseline checks can estimate excluded traffic for a regional audience, and feature misses identify exact matches callers can retry.
